@@ -50,6 +50,7 @@ from gen_v5 import controls  # noqa: E402
 from control import MarkupError as Unsupported, parse, plan_chunk, split_spans  # noqa: E402
 from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
+import fast_flow  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -94,7 +95,7 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
@@ -165,6 +166,10 @@ class Engine:
         if prior:
             from voice_prior import load_prior
             self.prior = load_prior(prior, dev)
+        # sampling (fast_flow.py): per-chunk constants computed once, guidance as one batch of two.  flow_dtype None = float32 (same latent
+        # as model_v2.sample to rounding); torch.float16 / torch.bfloat16 = autocast, faster on a GPU (docs/inference.md, Speed)
+        self.flow_dtype = flow_dtype or torch.float32
+        self.wm_device = str(dev) if dev.type in ('cuda', 'mps') else 'cpu'      # the watermark runs where the engine runs
 
     def set_rec(self, rec=None):
         """recording condition the output should have (v6f checkpoints; ignored by older ones): None = unspecified (the model reads it from
@@ -759,8 +764,13 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, plan_only, prefix)
         if plan_only:
             return None, info
-        z = (sample(self.system.flow, cond, rb['latent_mask'], steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 else
-             self.sample_scaled(cond, rb['latent_mask'], steps, cfg, un, seed)).float()
+        valid = rb['latent_mask']
+        if fast_flow.supported(self.system.flow):                # same starting noise as model_v2.sample / sample_scaled
+            z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
+            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, cfg, z0, self.flow_dtype)
+        else:
+            z = (sample(self.system.flow, cond, valid, steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 else
+                 self.sample_scaled(cond, valid, steps, cfg, un, seed)).float()
         K = info['skip']
         if K:                                                   # decode with the real prefix as left context: the waveform continues it
             z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
