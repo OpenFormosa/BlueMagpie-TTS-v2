@@ -175,7 +175,9 @@ CAM++ 聲紋模型、浮水印元件、CMU Pronouncing Dictionary、Montreal For
 
 ## 致謝
 
-本專案的運算資源與研究支持來自 Taipei-1、臺大語音實驗室（NTU Speech Lab）與 NTU SPML Lab。感謝每一位提出問題、送出 PR 與參與討論的貢獻者。
+本專案的運算資源來自與合作夥伴 ASUS 共同運用的臺北一號（Taipei-1）。臺大語音實驗室（NTU Speech Lab）與 NTU SPML Lab 等學術研究單位、公部門與企業也支持這些工作。線上試用的 GPU 由 [造序科技](https://zaoseq.com/) 免費提供。感謝每一位提出問題、送出 PR 與參與討論的貢獻者。
+
+完整的致謝名單請見 [OpenFormosa 官網致謝區](https://openformosa.com/community/#thanks)。
 
 ## 引用
 

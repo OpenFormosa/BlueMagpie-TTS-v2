@@ -82,4 +82,4 @@ OpenFormosa 社群想做一個開放、可以自由使用、而且說的是臺�
 
 ## 致謝
 
-感謝 Taipei-1、臺大語音實驗室（NTU Speech Lab）與 NTU SPML Lab 的支持，以及所有 OpenFormosa 貢獻者。
+感謝與合作夥伴 ASUS 共同運用的臺北一號（Taipei-1）提供運算資源，以及臺大語音實驗室（NTU Speech Lab）與 NTU SPML Lab 等學術研究單位、公部門與企業的支持，以及所有 OpenFormosa 貢獻者。
