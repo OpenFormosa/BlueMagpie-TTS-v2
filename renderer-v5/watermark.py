@@ -23,9 +23,9 @@ def _bits(value, n=16):
 
 
 def _path(name, card):
-    root = os.environ.get('AF_BUNDLE')
-    p = os.path.join(root, 'watermark', name) if root else None
-    return p if p and os.path.isfile(p) else card
+    root = os.environ.get('AF_BUNDLE') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'BlueMagpie-TTS-v2')      # same default as common.G
+    p = os.path.join(root, 'watermark', name)
+    return p if os.path.isfile(p) else card
 
 
 def generator(device='cpu'):
