@@ -5,7 +5,7 @@ the caller.  To have a clip checked, e-mail it to hello@openformosa.com.
 
 The watermark component (MIT license, see NOTICE.md) ships inside the model bundle (watermark/generator.pth).
 """
-import os, threading
+import contextlib, os, threading
 import numpy as np
 import torch
 
@@ -43,8 +43,21 @@ def apply(y, device='cpu'):
     if x.shape[-1] == 0:
         return np.asarray(y, np.float32)
     g = generator(device)
-    wm = g.get_watermark(x, SR, message=_bits(MODEL_ID).to(device))
+    with _eager(x.device):
+        wm = g.get_watermark(x, SR, message=_bits(MODEL_ID).to(device))
     return (x + wm).clamp_(-1, 1).view(-1).cpu().numpy()
+
+
+def _eager(device):
+    """AudioSeal compiles its encoder with torch.compile; the Inductor MPS backend fails on its dynamic-length kernels
+    (torch 2.15: undeclared CeilToInt), so on MPS it runs eagerly (still about 3x faster than the compiled CPU path)."""
+    if device.type == 'mps':
+        try:
+            from audioseal.libs.moshi.utils.compile import no_compile
+            return no_compile()
+        except ImportError:
+            pass
+    return contextlib.nullcontext()
 
 
 def install(Engine):
@@ -59,7 +72,7 @@ def install(Engine):
             y, info = raw_synth(self, *a, **k)
         finally:
             _depth.n = 0
-        return apply(y), dict(info, watermark=INFO)
+        return apply(y, getattr(self, 'wm_device', 'cpu')), dict(info, watermark=INFO)
 
     def synth_stream(self, *a, **k):
         if getattr(_depth, 'n', 0):
@@ -74,7 +87,7 @@ def install(Engine):
                 return
             finally:
                 _depth.n = 0
-            yield apply(y)
+            yield apply(y, getattr(self, 'wm_device', 'cpu'))
 
     synth.__doc__, synth_stream.__doc__ = raw_synth.__doc__, raw_stream.__doc__
     Engine.synth, Engine.synth_stream = synth, synth_stream

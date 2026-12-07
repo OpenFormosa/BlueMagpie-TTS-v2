@@ -80,6 +80,42 @@ pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once 
 embedding) when you reuse a voice to skip it. The optional Mamba kernels (`requirements.txt`) were not used for these
 numbers.
 
+### Apple silicon (MLX)
+
+On a Mac, `Engine(device='mps', mlx=True)` (command line: `--device mps --mlx`) runs the three heaviest parts with
+[MLX](https://github.com/ml-explore/mlx) instead of PyTorch MPS ([renderer-v5/mlx_backend.py](../renderer-v5/mlx_backend.py)):
+
+| Part | With `mlx=True` |
+|---|---|
+| flow (354 M parameters, 2 × 8 calls per chunk) | MLX, float16. What does not change over the Euler steps (global condition, the per-block projections, the hard / context / known inputs) is computed once per chunk, and the conditional and unconditional passes run as one batch |
+| Barbet text encoder (`Engine.states`) | `barbet.mlx` from [OpenFormosa/Barbet](https://github.com/OpenFormosa/Barbet), bfloat16 like the released weights |
+| watermark | PyTorch on the MPS device instead of the CPU |
+
+Everything else (front end, timing model, decoder) is unchanged. The starting noise is still drawn by PyTorch, so a seed
+gives the same starting point on both paths. Install the extra packages first:
+
+```bash
+pip install mlx "barbet[mlx] @ git+https://github.com/OpenFormosa/Barbet"
+python release/mlx_check.py        # parity and speed against PyTorch MPS
+```
+
+Mac Studio (M5 Max, 128 GB), PyTorch 2.15, MLX 0.32, default arguments, timed after one warm-up sentence:
+
+| | Short sentence (3.7 s of speech) | 91 characters (21 s) | 165 characters (39 s) | 20 different sentences, median (`release/mlx_check.py`) | Streaming, time to first audio |
+|---|---:|---:|---:|---:|---:|
+| PyTorch MPS | 0.62 s | 2.12 s | 3.35 s | 0.71 s | 0.18 s |
+| `mlx=True` | 0.22 s | 0.69 s | 1.11 s | 0.27 s | 0.16 s |
+
+Parity (`release/mlx_check.py`): the final latent of a 437-frame chunk (same conditions, same noise) differs from the
+PyTorch float32 flow by 61 dB SNR with the float16 flow (66 dB in float32, 42 dB in bfloat16); the text-encoder states have
+cosine similarity 0.9998 or more with the PyTorch ones. The waveforms are not bit-identical: with `no_reference='anchor'`
+the voice comes from the first rendering, so a small difference there carries into the plan of the whole sentence.
+
+`mlx={'flow_quantize': 8}` stores the flow's linear layers in 8 bits (46 dB against float32). It is not faster on an M5 Max,
+where the flow is compute-bound at speech lengths, but it halves the flow's memory. 4 bits loses too much (22 dB).
+AudioSeal compiles its encoder with `torch.compile`, which fails on MPS for new input lengths, so on MPS the watermark runs
+without compilation.
+
 ## Reproducibility
 
 The output depends only on the text, the arguments and the seed. `release/same_speech.py <file A> <file B>` compares two

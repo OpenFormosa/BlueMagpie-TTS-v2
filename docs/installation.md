@@ -25,6 +25,10 @@ Pynini, spacy-pkuseg, dragonmapper and hanziconv. The engine starts it as a subp
 pip has Pynini wheels for Linux x86_64 only. On macOS install it with conda first:
 `conda install -c conda-forge pynini=2.1.7`.
 
+On Apple silicon, the optional MLX backend runs the flow, the text encoder and the watermark faster than PyTorch MPS:
+`pip install mlx "barbet[mlx] @ git+https://github.com/OpenFormosa/Barbet"`, then `Engine(device='mps', mlx=True)` or
+`scripts/synth.py --device mps --mlx` ([inference.md](inference.md#apple-silicon-mlx)).
+
 On first use the word segmenter downloads its models (`spacy_ontonotes`, `postag`, a few MB) into `~/.pkuseg`; set
 `PKUSEG_HOME` to a directory with a copy when the machine is offline.
 
