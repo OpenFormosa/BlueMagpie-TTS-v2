@@ -25,3 +25,6 @@ hanziconv             # tested: 0.3.2
 # all published numbers were measured without them.
 # mamba-ssm==2.3.2.post1
 # causal-conv1d==1.6.2.post1
+# Optional, Apple silicon only: MLX backend for the flow and the text encoder (Engine(device='mps', mlx=True), docs/inference.md).
+# mlx                 # tested: 0.32.5
+# barbet[mlx] @ git+https://github.com/OpenFormosa/Barbet

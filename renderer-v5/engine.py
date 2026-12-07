@@ -50,6 +50,7 @@ from gen_v5 import controls  # noqa: E402
 from control import MarkupError as Unsupported, parse, plan_chunk, split_spans  # noqa: E402
 from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
+import fast_flow  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -94,7 +95,7 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, mlx=False):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
@@ -165,6 +166,16 @@ class Engine:
         if prior:
             from voice_prior import load_prior
             self.prior = load_prior(prior, dev)
+        # sampling (fast_flow.py): per-chunk constants computed once, guidance as one batch of two.  flow_dtype None = float32 (same latent
+        # as model_v2.sample to rounding); torch.float16 / torch.bfloat16 = autocast, faster on a GPU (docs/inference.md, Speed)
+        self.flow_dtype = flow_dtype or torch.float32
+        self.wm_device = str(dev) if dev.type in ('cuda', 'mps') else 'cpu'      # the watermark runs where the engine runs
+        # mlx=True (Apple silicon, with device='mps'): the flow and the Barbet text encoder run with MLX (mlx_backend.py; True or a dict
+        # of mlx_backend.enable options).  The rest of the engine is unchanged.
+        self.flow_mlx = self.text_mlx = None
+        if mlx:
+            from mlx_backend import enable
+            enable(self, **(mlx if isinstance(mlx, dict) else {}))
 
     def set_rec(self, rec=None):
         """recording condition the output should have (v6f checkpoints; ignored by older ones): None = unspecified (the model reads it from
@@ -184,6 +195,8 @@ class Engine:
         return self.tok.encode(self.tmpl.render(messages=messages, add_generation_prompt=True, bos_token='<s>', eos_token='</s>'), add_special_tokens=False).ids
 
     def states(self, ids):
+        if self.text_mlx is not None:
+            return self.text_mlx(ids)
         return self.lm.model(input_ids=torch.tensor([ids], device=self.dev), attention_mask=torch.ones(1, len(ids), dtype=torch.long, device=self.dev),
                              use_cache=False, return_dict=True).last_hidden_state[0].float()
 
@@ -759,8 +772,14 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, plan_only, prefix)
         if plan_only:
             return None, info
-        z = (sample(self.system.flow, cond, rb['latent_mask'], steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 else
-             self.sample_scaled(cond, rb['latent_mask'], steps, cfg, un, seed)).float()
+        valid = rb['latent_mask']
+        if self.flow_mlx is not None or fast_flow.supported(self.system.flow):      # same starting noise as model_v2.sample / sample_scaled
+            z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
+            z = (self.flow_mlx.sample(cond, un, valid, steps, cfg, z0).to(self.dev) if self.flow_mlx is not None else
+                 fast_flow.sample(self.system.flow, cond, un, valid, steps, cfg, z0, self.flow_dtype))
+        else:
+            z = (sample(self.system.flow, cond, valid, steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 else
+                 self.sample_scaled(cond, valid, steps, cfg, un, seed)).float()
         K = info['skip']
         if K:                                                   # decode with the real prefix as left context: the waveform continues it
             z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
@@ -792,14 +811,15 @@ class Engine:
         Yields (float32 waveform block, info) -- info only with the first block."""
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, prefix=prefix)
         flow, dev = self.system.flow, self.dev; T = rb['latent_mask'].shape[1]; R = flow.receptive_field_frames + flow.receptive_field_frames % 2
+        vel = flow if self.flow_mlx is None else self.flow_mlx  # the velocity field (same call on both backends)
         z0 = torch.randn((1, T, flow.latent_dim), device=dev, dtype=cond.hard.dtype, generator=torch.Generator(device=dev).manual_seed(seed))
         cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; tail = []
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
             for k in range(steps):
-                t = zk.new_full((1,), k / steps); v = flow(zk, t, c, None)
+                t = zk.new_full((1,), k / steps); v = vel(zk, t, c, None)
                 if cfg != 1.0:
-                    vu = flow(zk, t, u, None); v = vu + cfg * (v - vu)
+                    vu = vel(zk, t, u, None); v = vu + cfg * (v - vu)
                 cache[k] = zk[:, -R:]; zk = zk + v / steps
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
         while a < T:
@@ -808,9 +828,9 @@ class Engine:
             c, u = cond.slice(left, b), un.slice(left, b); zk = z0[:, a:b]
             for k in range(steps):
                 x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
-                v = flow(x, t, c, None)
+                v = vel(x, t, c, None)
                 if cfg != 1.0:
-                    vu = flow(x, t, u, None); v = vu + cfg * (v - vu)
+                    vu = vel(x, t, u, None); v = vu + cfg * (v - vu)
                 cache[k] = torch.cat([cache[k], zk], 1)[:, -R:]
                 zk = zk + v[:, a - left:] / steps
             done = torch.cat([done, zk], 1); upto = b if b == T else b - DEC_LOOKAHEAD
