@@ -1,0 +1,16 @@
+assets/
+out/
+__pycache__/
+*.pyc
+*.wav
+*.npy
+!docs/**/*.wav
+# tables linked from the weight bundle by scripts/install_assets.py
+renderer-v6/models/
+renderer-v6/data/
+renderer-v6/runs/
+renderer-v5/data/
+renderer-v4/mel_stats.pt
+reading/models/
+nan/models/
+nan/data/

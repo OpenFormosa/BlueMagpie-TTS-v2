@@ -1,0 +1,27 @@
+# Main environment (Python 3.10-3.12; the release was tested on Python 3.12 with the versions on the right).
+# Install the PyTorch build for your machine first (https://pytorch.org); CPU works too.
+torch>=2.5            # tested: 2.11.0
+torchaudio            # tested: 2.11.0
+numpy>=1.26           # tested: 2.4.3
+scipy                 # tested: 1.18.1
+soundfile             # tested: 0.14.0
+soxr                  # tested: 1.1.0
+safetensors>=0.4      # tested: 0.8.0
+transformers>=4.57    # tested: 5.24.1 (the frozen text encoder is loaded with trust_remote_code)
+tokenizers            # tested: 0.23.3
+huggingface_hub       # tested: 2.5.0
+jinja2                # tested: 3.1.6 (chat template of the text encoder)
+onnxruntime           # tested: 1.32.0 (CAM++ speaker encoder); onnxruntime-gpu also works
+einops                # tested: 0.8.2
+pyyaml
+audioseal==0.2.1      # watermark component (MIT, code and weights)
+# Text front end (word segmentation and readings); the engine runs it in this same environment.
+# pip has pynini wheels for Linux x86_64 only; on macOS install it first with conda: conda install -c conda-forge pynini=2.1.7
+pynini                # tested: 2.1.7 (includes OpenFst)
+spacy-pkuseg          # tested: 1.0.2
+dragonmapper          # tested: 0.3.0
+hanziconv             # tested: 0.3.2
+# Optional, GPU only: faster kernels for the text encoder's Mamba layers. The pure-PyTorch path is used otherwise;
+# all published numbers were measured without them.
+# mamba-ssm==2.3.2.post1
+# causal-conv1d==1.6.2.post1

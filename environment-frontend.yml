@@ -1,0 +1,19 @@
+# Fine-tuning environment: the full Montreal Forced Aligner tool chain (Kaldi, OpenFst, Pynini) for forced alignment.
+# Inference does not need it (requirements.txt is enough).  For alignment, run the scripts in this environment:
+#   conda env create -f environment-frontend.yml      (or: micromamba create -f environment-frontend.yml)
+#   export AF_FRONTEND_PYTHON="$(conda run -n af-frontend python -c 'import sys; print(sys.executable)')"
+name: af-frontend
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - montreal-forced-aligner=3.4.3
+  - pynini=2.1.7
+  - openfst=1.8.4
+  - pip
+  - pip:
+      - spacy-pkuseg==1.0.2
+      - dragonmapper==0.3.0
+      - hanziconv==0.3.2
+      - tokenizers==0.22.2
+      - jinja2==3.1.6

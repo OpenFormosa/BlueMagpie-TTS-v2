@@ -1,0 +1,100 @@
+這個 model 的 learning rate 要調小一點，不然 loss 會爆掉。
+我等一下有一個 meeting，你先把 slides 寄給我。
+老闆說這個 feature 一定要在 deadline 之前上線。
+你可以幫我 check 一下這封 email 有沒有寫錯嗎？
+這個 project 的 schedule 有點趕，我們要加快速度。
+明天的 demo 我負責講第一段。
+這個 bug 很難重現，我們先加一些 log 再看看。
+請把最新的 version 上傳到 server。
+我們這週的 KPI 好像還沒達到。
+他是我們 team 裡面最會寫 code 的人。
+這份 report 我晚上會再 update 一次。
+你有沒有收到客戶的 feedback？
+我們先開一個 branch，改完再 merge 回去。
+這個 app 的 UI 看起來很乾淨。
+下午的 interview 改成線上進行。
+這次的 conference 在 Tokyo 舉辦。
+你可以把 meeting 的 link 貼到群組裡嗎？
+我覺得這個 idea 很不錯，可以試試看。
+這台 laptop 的 battery 撐不到一個下午。
+請大家在 Friday 之前完成 survey。
+這個 API 的 response 有點慢。
+我們要先確定 budget 才能繼續。
+她剛從 Google 跳槽到一家 startup。
+這次的 training data 比上次多很多。
+你先 review 一下，我等一下再改。
+這個 dashboard 可以即時看到銷售數字。
+我們的 website 今天早上掛掉了。
+他把整個 pipeline 重新寫了一次。
+這個 function 的參數太多了，不好用。
+請把 password 改成比較複雜的。
+這篇 paper 的 related work 寫得很完整。
+我們下禮拜要跟 vendor 開會。
+這個 dataset 的 label 有不少錯誤。
+你的 presentation 準備得怎麼樣了？
+這次的 update 修好了很多 bug。
+請記得把 backup 存到另一顆硬碟。
+我們用 Python 寫了一個小工具。
+這個 issue 我已經在 GitHub 上回覆了。
+我今天 work from home，有事打我手機。
+這個 design 的 color 可以再亮一點。
+他們公司的 culture 很重視溝通。
+這次的 event 有很多人來參加。
+我把 file 放在共用的 folder 裡了。
+這個 plan B 聽起來比較可行。
+你可以先 book 一間會議室嗎？
+我們的 server 在 cloud 上跑。
+這個 bug 只有在 iPhone 上才會出現。
+請在 calendar 上標記一下你的休假。
+這家 coffee shop 的 Wi-Fi 很快。
+我們要重新 design 整個流程。
+他在 LinkedIn 上看到這個工作機會。
+這次的 test 全部都 pass 了。
+請把 invoice 寄給會計部門。
+我們團隊這個月要招一位 intern。
+這個 version 比上一版穩定很多。
+你有沒有試過用 ChatGPT 寫 email？
+這份 contract 要請法務先看過。
+我們的 user 大部分是學生。
+這個 button 放在這裡有點奇怪。
+他每天早上都會先看 Slack 的訊息。
+這次的 promotion 效果比預期好。
+請把 meeting notes 整理好寄給大家。
+我覺得這個 logo 可以再簡單一點。
+這個 model 在 test set 上表現很好。
+我們先做一個 prototype 給客戶看。
+這個 bug fix 要等下一個 release 才會上。
+你的 resume 寫得很清楚。
+請把 screen share 打開，我看不到你的畫面。
+這個 database 的 query 跑太久了。
+我們要在 Q4 之前完成這個 milestone。
+他昨天在 YouTube 上傳了一支新影片。
+這個 workshop 適合沒有經驗的新手。
+我們把 code 推到 main branch 了。
+這個 project 的 owner 是誰？
+請把 password 存在安全的地方。
+這次的 hackathon 我們拿到第二名。
+你可以先 install 這個 package 嗎？
+這個 error message 看不太懂。
+我們的 marketing team 在準備新的 campaign。
+請大家把 camera 打開，比較好討論。
+他是這個 open source project 的 maintainer。
+這個 feature 下個 sprint 再做吧。
+我們要把 latency 降到一百毫秒以下。
+這個 template 可以直接拿來用。
+請在 comment 裡寫清楚你改了什麼。
+這次的 offsite 要去宜蘭。
+這個 chart 的 legend 有點小。
+你可以 share 一下你的 screen 嗎？
+我們下午要跟 partner 做一次 sync。
+這個 algorithm 的速度比原本快兩倍。
+這個 notebook 跑到一半就 crash 了。
+請把 deadline 寫在白板上。
+我們的 customer service 二十四小時都有人。
+這個 benchmark 的結果還要再確認。
+他把 setting 改回 default 就好了。
+這個 podcast 每週更新一次。
+我們先把 scope 縮小一點。
+這個 GPU 的 memory 不夠大。
+請幫我 forward 這封信給她。
+今天的 standup 改到十點開始。

@@ -1,0 +1,85 @@
+# Inference
+
+## Python API
+
+```python
+import sys; sys.path.insert(0, 'renderer-v5')
+from engine import Engine
+
+eng = Engine(device='cuda:0')        # or 'cpu'
+y, info = eng.synth(text, description=None, reference=None, voice=None, seed=0,
+                    steps=8, cfg=2.5, rate=1.0, duration=None, fit='auto', no_reference='anchor', tempo=None)
+```
+
+`y` is a float32 numpy array at 16 kHz. `info` holds the plan of every chunk, `info['seconds']`, `info['voice']` (the
+192-d speaker embedding that was used), `info['voice_source']`, and for Taiwanese input `info['tw_text']` (the written
+Taiwanese that was read). When the description of a Taiwanese text names a place (`臺北腔`), `info['place']` is that place
+and `info['description']` the description the model was given ([taiwanese.md](taiwanese.md#accent-by-place-地區腔調)).
+
+| Argument | Meaning |
+|---|---|
+| `reference` | path to 3–10 s of clean speech: zero-shot voice cloning (CAM++ embedding + its tempo) |
+| `voice` | a saved embedding (`info['voice']` of an earlier call), for the same voice across calls |
+| `no_reference` | voice when neither `reference` nor `voice` is given: `'anchor'` (default; the first chunk is rendered once and its own voice is kept for every chunk — the most stable), `'prior'` (an embedding sampled from the voice prior: varied voices, reproducible by `seed`), `'none'` |
+| `seed` | noise seed; same input + same seed = same output |
+| `rate` | global speed factor (> 1 faster) |
+| `duration` | exact length of the whole output in seconds |
+| `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
+
+Long text is cut at sentence punctuation into chunks of at most 60 characters (`max_chars`); every chunk is rendered with
+the same voice.
+
+### Streaming
+
+```python
+for block in eng.synth_stream('今天我們要講的是語音合成，就是讓機器把文字唸出來。', seed=0):
+    play(block)                      # float32 blocks at 16 kHz
+```
+
+Concatenated, the blocks equal the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
+`synth_stream`, because self-anchoring needs a whole first chunk before the first sample), up to floating-point rounding (< 1e-4).
+
+### Voices
+
+```python
+y, info = eng.synth('歡迎收聽今天的節目。', description='沉穩的中年男性，播報新聞的語氣。')
+host = info['voice']                                   # keep it (numpy, 192-d)
+y2, _ = eng.synth('我們下週同一時間再見。', voice=host)   # same voice
+y3, _ = eng.synth('Hello again.', reference='me.wav')  # cloned voice
+```
+
+A description and a reference can be combined (the reference sets the voice, the description the style).
+
+Descriptions in training followed this pattern (other wordings also work):
+
+```
+說話者聲音：音高中等，音色明亮清晰，咬字清楚，語速適中。說話方式：自然的敘述語氣，語調輕鬆。情緒：愉快。
+```
+
+(speaker voice: pitch, timbre, articulation, rate; manner of speaking; emotion).
+
+## Command line
+
+```bash
+python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
+                        [--seed 0] [--steps 8] [--cfg 2.5] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
+```
+
+## Speed
+
+Measured with the release weights, `synth()`, default arguments (8 flow steps, `no_reference='anchor'`):
+
+| Hardware | Short sentence (3.3 s of speech) | Paragraph of 120 characters (about 27 s) | 200 characters (about 53 s) | Memory |
+|---|---:|---:|---:|---|
+| one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
+| CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
+
+Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
+pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved
+embedding) when you reuse a voice to skip it. The optional Mamba kernels (`requirements.txt`) were not used for these
+numbers.
+
+## Reproducibility
+
+The output depends only on the text, the arguments and the seed. `release/same_speech.py <file A> <file B>` compares two

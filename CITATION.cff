@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use BlueMagpie-TTS V2, please cite it as below. A technical report will follow."
+title: "BlueMagpie-TTS V2: Controllable Text-to-Speech for Taiwan Mandarin and Taiwanese Hokkien"
+authors:
+  - name: "OpenFormosa Community"
+license: Apache-2.0
+repository-code: "https://github.com/OpenFormosa/BlueMagpie-TTS-v2"
+url: "https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2"

@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Command-line synthesis with the default engine (the release bundle).
+
+  python scripts/synth.py "今天天氣很好，我們去公園散步。" -o out.wav
+  python scripts/synth.py "[台語]逐家好，今仔日欲來講機器學習。" -o tw.wav
+  python scripts/synth.py "Speech synthesis turns text into speech." --reference ref.wav -o clone.wav
+  python scripts/synth.py "歡迎收聽今天的節目。" --description "年輕女性，語氣活潑開朗，語速稍快。" --save-voice host.npy -o a.wav
+  python scripts/synth.py "同一個聲音再說一句。" --voice host.npy -o b.wav
+  python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line -> outdir/0000.wav ...
+  python scripts/synth.py "這段話要剛好三秒。" --duration 3.0 --device cpu -o fixed.wav
+
+Output: 16 kHz mono 16-bit WAV.  See docs/inference.md for every option and docs/markup.md for the inline markup."""
+import argparse, json, sys, time
+from pathlib import Path
+import numpy as np, soundfile as sf
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'renderer-v5'))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('text', nargs='?', help='text with optional markup and tags ([台語])')
+    ap.add_argument('-f', '--file', help='a text file, one utterance per line'); ap.add_argument('-o', '--out', default='out.wav'); ap.add_argument('-O', '--outdir', default='out')
+    ap.add_argument('--reference', help='3-10 s of clean speech of the voice to clone'); ap.add_argument('--description', help='voice / style described in words (system prompt of the LM)')
+    ap.add_argument('--voice', help='.npy speaker embedding saved with --save-voice'); ap.add_argument('--save-voice', help='write the speaker embedding used to this .npy file')
+    ap.add_argument('--no-reference', default='anchor', choices=['anchor', 'prior', 'none'], help='voice without reference / saved voice (docs/inference.md)')
+    ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', type=float, default=2.5)
+    ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
+    ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
+    a = ap.parse_args()
+    if not a.text and not a.file:
+        ap.error('give a text or --file')
+    from engine import Engine
+    t0 = time.time(); eng = Engine(device=a.device); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
+    voice = np.load(a.voice) if a.voice else None
+    jobs = [(a.text, Path(a.out))] if a.text else [(l.strip(), Path(a.outdir) / f'{k:04d}.wav') for k, l in enumerate(open(a.file, encoding='utf-8')) if l.strip()]
+    for text, out in jobs:
+        out.parent.mkdir(parents=True, exist_ok=True); t = time.time()
+        kw = dict(description=a.description, reference=a.reference, seed=a.seed, steps=a.steps, cfg=a.cfg, rate=a.rate, no_reference=a.no_reference, voice=voice, duration=a.duration)
+        if a.stream:
+            blocks = []
+            for b in eng.synth_stream(text, **dict(kw, no_reference='prior' if kw['no_reference'] == 'anchor' else kw['no_reference'])):
+                if not blocks:
+                    print(f'first audio after {time.time() - t:.2f} s', file=sys.stderr)
+                blocks.append(b)
+            y, info = np.concatenate(blocks), {}
+        else:
+            y, info = eng.synth(text, **kw)
+        sf.write(out, np.asarray(y, np.float32), 16000, subtype='PCM_16')
+        if a.save_voice and info.get('voice') is not None:
+            np.save(a.save_voice, info['voice'])
+        extra = {k: info[k] for k in ('tw_text', 'voice_source') if info.get(k)}
+        print(f'{out}  {len(y) / 16000:.2f} s audio in {time.time() - t:.1f} s  {json.dumps(extra, ensure_ascii=False) if extra else ""}')
+
+
+if __name__ == '__main__':
+    main()
