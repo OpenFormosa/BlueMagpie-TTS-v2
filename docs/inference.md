@@ -99,8 +99,8 @@ one warm-up sentence, so every length is new:
 | CPU, before | 9.2 s | 32.7 s | 49.2 s |
 | CPU | 8.0 s | 31.1 s | 48.4 s |
 
-On the CPU most of the time is in the front end, the text encoder and the flow's matrix products, which this does not
-change.
+The gain is mostly on the GPU, where the flow's many small calls and the CPU-side watermark dominated; on the CPU the
+change is small. The CPU rows were measured while an unrelated training job used the GPU of the same machine.
 
 ## Reproducibility
 
