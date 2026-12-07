@@ -177,9 +177,7 @@ The CAM++ speaker model, the watermark component, the CMU Pronouncing Dictionary
 
 ## Acknowledgements
 
-Compute comes from Taipei-1, used jointly with our partner ASUS. Research labs such as NTU Speech Lab and NTU SPML Lab, the public sector, and industry also support the work. The GPU behind the online demo is donated by [ZaoSeq Technologies](https://zaoseq.com/). Thanks to everyone who opened an issue, sent a pull request, or joined the discussion.
-
-The full list of people and institutions we thank is on the [OpenFormosa website](https://openformosa.com/community/#thanks).
+See the [acknowledgements on the OpenFormosa website](https://openformosa.com/community/#thanks).
 
 ## Citation
 
