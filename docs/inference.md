@@ -35,6 +35,11 @@ cuts it off again, so the timing of the output does not change. The flow and the
 zero padding; the extra silence gives them a start more like the one they were trained on, which can help a
 sentence-initial aspirated consonant (提醒您) keep its aspiration (issue #7).
 
+`Engine(tail_guidance=(1.0, 0.2))` uses guidance 1.0 instead of `cfg` on the phrase tails: the last 0.2 s of speech
+before every pause of at least 120 ms and before the end of a chunk, plus the first 0.1 s of that pause (40 ms ramps
+at both edges). The rest of the speech keeps `cfg`. Experimental: it targets tails that sound buzzy or grainy
+(issue #8); the default is `None`, the same guidance everywhere.
+
 ### Streaming
 
 ```python
@@ -68,7 +73,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--lead-in 0.12] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--lead-in 0.12] [--tail-guidance 1.0:0.2] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 

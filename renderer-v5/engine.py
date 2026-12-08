@@ -66,6 +66,11 @@ LEAD_IN = 0.0                                                # seconds of silenc
                                                              # nothing (no prefix) and cut off again after decoding, so the timing is unchanged.
                                                              # The flow and the decoder are causal and start from zero padding; a
                                                              # sentence-initial aspirated stop can lose its aspiration (issue #7)
+TAIL_GUIDANCE = None                                         # (scale, seconds): flow guidance on the phrase tails, i.e. the last `seconds` of speech
+                                                             # before every pause of at least TAIL_PAUSE and before the end of a chunk, plus the
+                                                             # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere.  The
+                                                             # tails come out more periodic than read speech at cfg 2.5 (issue #8)
+TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -86,6 +91,29 @@ DEC_PAD = 3
 DEC_CONTEXT, DEC_LOOKAHEAD = 80, 2                 # decoder: 66 latent frames of receptive field (80 used), 2 frames of iSTFT look-ahead
 
 
+def parse_tail(text):
+    """'1.0:0.2' -> (1.0, 0.2): TAIL_GUIDANCE from the command line"""
+    scale, seconds = (float(x) for x in str(text).split(':'))
+    return scale, seconds
+
+
+def tail_weights(units, frames, seconds, after=TAIL_AFTER, ramp=TAIL_RAMP, min_pause=TAIL_PAUSE):
+    """units = [(symbol, ticks, ...)] of a chunk -> float32 [frames] (20 ms latent frames): 1 on the last `seconds` of speech
+    before a phrase end (a pause of at least `min_pause` ticks, the pause that ends the chunk, or the end itself) and on the
+    first `after` seconds of that pause, 0 elsewhere, with linear ramps of `ramp` ticks"""
+    lens = np.array([int(u[1]) for u in units]); sil = [u[0] == SIL for u in units]; ends = np.cumsum(lens)
+    m = np.zeros(int(lens.sum()), np.float32); n = len(units)
+    for i in range(n):
+        if sil[i] or (i + 1 < n and not sil[i + 1]):
+            continue                                            # not the last unit of a stretch of speech
+        if i + 1 >= n - 1 or lens[i + 1] >= min_pause:
+            e = int(ends[i]); m[max(0, e - round(seconds * 100)):e + round(after * 100)] = 1
+    if ramp > 1:
+        m = np.convolve(np.pad(m, ramp, mode='edge'), np.ones(ramp, np.float32) / ramp, 'same')[ramp:-ramp]      # edge: a chunk that ends in a tail stays at 1
+    m = np.pad(m, (0, max(0, 2 * frames - len(m))))[:2 * frames]
+    return np.ascontiguousarray(m.reshape(frames, 2).mean(1), dtype=np.float32)
+
+
 def normalise(text):
     return parse(text).text
 
@@ -101,11 +129,12 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, lead_in=LEAD_IN):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, lead_in=LEAD_IN, tail_guidance=TAIL_GUIDANCE):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.lead_in = float(lead_in or 0.0)      # LEAD_IN
+        self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
         self.renderer_path = renderer
@@ -695,6 +724,10 @@ class Engine:
         if self.rec is not None:
             from model_v6 import with_rec
             cond = with_rec(cond, *self.rec)
+        tg = getattr(self, 'tail_guidance', None)
+        if tg is not None:                                      # TAIL_GUIDANCE: [1,T,1], how far each latent frame moves to the tail guidance
+            w = tail_weights(units, rb['latent_mask'].shape[1], tg[1])
+            rb['tail_w'] = torch.as_tensor(w, device=dev, dtype=cond.hard.dtype)[None, :, None]; info['tail_frames'] = int((w > 0).sum())
         info['units'] = [(u[0], u[1], u[2], c) for u, c in zip(units, uc)]; info['skip'] = 0
         if pad:                                                 # the units describe the output, which starts after the cut
             u0 = info['units'][0]; info['units'][0] = (u0[0], u0[1] - pad, u0[2], u0[3])
@@ -708,6 +741,8 @@ class Engine:
             cond = replace(cond, hard=front(cond.hard, prefix.get('hard')), context=front(cond.context, prefix.get('context')), known=known, known_mask=km)
             un = replace(un, hard=front(un.hard), context=front(un.context), known=known, known_mask=km)       # guidance keeps the prefix
             rb = dict(rb, latent_mask=torch.ones(1, K + T, dtype=torch.bool, device=dev)); info['skip'] = K
+            if 'tail_w' in rb:                                  # the prefix frames keep cfg
+                rb['tail_w'] = front(rb['tail_w'])
         return info, rb, cond, un
 
     @torch.inference_mode()
@@ -756,13 +791,22 @@ class Engine:
         best[1]['tried'] = j + 1
         return best[0], best[1]
 
-    def sample_scaled(self, cond, valid, steps, guidance, uncond, seed):
-        """model_v2.sample with the starting noise scaled by self.noise (< 1: nearer to the mean rendering of the phones)"""
+    def guide(self, g, w):
+        """the guidance of one Euler step: the number g, or with tail weights w [1,T,1] (TAIL_GUIDANCE) one value per frame,
+        g + (min(tail scale, g) - g) * w"""
+        tg = getattr(self, 'tail_guidance', None)
+        if w is None or tg is None or min(tg[0], g) == g:
+            return g
+        return g + (min(tg[0], g) - g) * w
+
+    def sample_scaled(self, cond, valid, steps, guidance, uncond, seed, w=None):
+        """model_v2.sample with the starting noise scaled by self.noise (< 1: nearer to the mean rendering of the phones) and
+        the guidance lowered on the frames w marks (TAIL_GUIDANCE); noise 1 and w None give exactly model_v2.sample"""
         flow = self.system.flow; b, frames = valid.shape
         z = self.noise * torch.randn((b, frames, flow.latent_dim), device=cond.hard.device, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
         for k in range(steps):
-            t = z.new_full((b,), k / steps); v = flow(z, t, cond, valid); g = guidance_at(guidance, k, steps)
-            if g != 1.0:
+            t = z.new_full((b,), k / steps); v = flow(z, t, cond, valid); g = self.guide(guidance_at(guidance, k, steps), w)
+            if torch.is_tensor(g) or g != 1.0:
                 u = flow(z, t, uncond, valid); v = u + g * (v - u)
             z = (z + v / steps) * valid[..., None]
         return z
@@ -775,8 +819,9 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, plan_only, prefix)
         if plan_only:
             return None, info
-        z = (sample(self.system.flow, cond, rb['latent_mask'], steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 else
-             self.sample_scaled(cond, rb['latent_mask'], steps, cfg, un, seed)).float()
+        w = rb.get('tail_w')
+        z = (sample(self.system.flow, cond, rb['latent_mask'], steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 and w is None else
+             self.sample_scaled(cond, rb['latent_mask'], steps, cfg, un, seed, w)).float()
         K = info['skip']
         if K:                                                   # decode with the real prefix as left context: the waveform continues it
             z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
@@ -810,11 +855,12 @@ class Engine:
         flow, dev = self.system.flow, self.dev; T = rb['latent_mask'].shape[1]; R = flow.receptive_field_frames + flow.receptive_field_frames % 2
         z0 = torch.randn((1, T, flow.latent_dim), device=dev, dtype=cond.hard.dtype, generator=torch.Generator(device=dev).manual_seed(seed))
         cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; tail = []
+        w = rb.get('tail_w'); part = lambda a, b: None if w is None else w[:, a:b]
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
             for k in range(steps):
-                t = zk.new_full((1,), k / steps); v = flow(zk, t, c, None); g = guidance_at(cfg, k, steps)
-                if g != 1.0:
+                t = zk.new_full((1,), k / steps); v = flow(zk, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(0, K))
+                if torch.is_tensor(g) or g != 1.0:
                     vu = flow(zk, t, u, None); v = vu + g * (v - vu)
                 cache[k] = zk[:, -R:]; zk = zk + v / steps
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
@@ -825,8 +871,8 @@ class Engine:
             c, u = cond.slice(left, b), un.slice(left, b); zk = z0[:, a:b]
             for k in range(steps):
                 x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
-                v = flow(x, t, c, None); g = guidance_at(cfg, k, steps)
-                if g != 1.0:
+                v = flow(x, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(left, b))
+                if torch.is_tensor(g) or g != 1.0:
                     vu = flow(x, t, u, None); v = vu + g * (v - vu)
                 cache[k] = torch.cat([cache[k], zk], 1)[:, -R:]
                 zk = zk + v[:, a - left:] / steps

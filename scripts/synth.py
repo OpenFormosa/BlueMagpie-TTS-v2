@@ -26,6 +26,7 @@ def main():
     ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', default=None, help='guidance: a number, linear:START:END or interval:SCALE:LO:HI (default: the engine default)')
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
     ap.add_argument('--lead-in', type=float, default=None, help='seconds of silence rendered before each chunk and cut off again (default: the engine default)')
+    ap.add_argument('--tail-guidance', default=None, help='SCALE:SECONDS, guidance on the last SECONDS of speech before each pause and at the end (default: cfg everywhere)')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     a = ap.parse_args()
     if not a.text and not a.file:
@@ -33,7 +34,10 @@ def main():
     import engine as E
     from engine import Engine
     cfg = E.CFG if a.cfg is None else E.parse_guidance(a.cfg)
-    t0 = time.time(); eng = Engine(device=a.device, **({} if a.lead_in is None else dict(lead_in=a.lead_in))); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
+    opt = {} if a.lead_in is None else dict(lead_in=a.lead_in)
+    if a.tail_guidance:
+        opt['tail_guidance'] = E.parse_tail(a.tail_guidance)
+    t0 = time.time(); eng = Engine(device=a.device, **opt); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
     voice = np.load(a.voice) if a.voice else None
     jobs = [(a.text, Path(a.out))] if a.text else [(l.strip(), Path(a.outdir) / f'{k:04d}.wav') for k, l in enumerate(open(a.file, encoding='utf-8')) if l.strip()]
     for text, out in jobs:
