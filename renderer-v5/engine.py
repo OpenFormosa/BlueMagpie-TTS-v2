@@ -72,19 +72,21 @@ TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for
                                                              # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 END_PAUSE = 0.3                                              # seconds: the least silence after the last phone of a chunk with natural timing.  The timing
-                                                             # model plans at most 30 ticks there and often less (2026-12-08: 7-31 ticks on 12 sentences x
-                                                             # 2 seeds at rate 1.0; 4 on two lines with another voice at rate 1.2, where lock_tempo also
+                                                             # model plans at most 30 ticks there and often less (2026-12-08: 6-31 ticks on 12 sentences x
+                                                             # 2 seeds at rate 1.0; 4-5 on two lines with another voice at rate 1.2, where lock_tempo also
                                                              # divides it by the rate).  The renderer puts the release of the last syllable into that
                                                              # silence; when it is short, the chunk stops while the vowel still sounds (those two lines:
-                                                             # last 40 ms at -24 dB re peak, median of 16 renders; with 0.3 s -56 dB, speech and CER
-                                                             # unchanged).  Not applied when the chunk has to fill a time window (duration= or a cue), nor
+                                                             # last 40 ms at -23 dB re peak, median of 16 renders; with 0.3 s and END_FADE -58 dB, CER not
+                                                             # higher).  Not applied when the chunk has to fill a time window (duration= or a cue), nor
                                                              # where the text sets that pause itself ('...。{0.5s}').  None = the plan as it is, as before
 END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): off, the plan as it is
-END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: the last END_FADE of a chunk whose end END_PAUSE made fades to zero (raised cosine),
-                                                             # never closer than END_RELEASE to the last phone.  A silence longer than the one the renderer
-                                                             # planned for reads to it as a gap before more speech: it sometimes starts a sound at the very
-                                                             # end (2026-12-08: 5 of 11 lengthened ends rose 8-16 dB in their last 50 ms, the loudest to
-                                                             # -34 dB re peak).  The release is mostly below -30 dB within 50 ms of the last phone
+END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: wherever END_PAUSE applies, the last END_FADE of the chunk fades to zero (raised
+                                                             # cosine), never closer than END_RELEASE to the last phone.  A silence longer than the one the
+                                                             # renderer planned reads to it as a gap before more speech: it sometimes starts a sound at the
+                                                             # very end (2026-12-08: 5 of 11 lengthened ends rose 8-16 dB in their last 50 ms, the loudest
+                                                             # to -34 dB re peak).  At rate 1.0 the release is below -30 dB by the end of the last phone
+                                                             # (median of 24 renders, at most 40 ms after it); at rate 1.2 it ran on up to 0.18 s (the two
+                                                             # lines above), and the fade met at most -33 dB of it
 READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
                                                              # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
                                                              # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
@@ -118,7 +120,7 @@ def parse_tail(text):
 
 def end_fade_ticks(end, tail, total, own):
     """ticks to fade at the end of a chunk (END_FADE): end = its last pause in ticks, tail = the END_PAUSE ticks used (None = off),
-    total = its time window, own = the text set that pause itself.  Only where END_PAUSE made the end, never within END_RELEASE of the last phone."""
+    total = its time window, own = the text set that pause itself.  Wherever END_PAUSE applies, never within END_RELEASE of the last phone."""
     if tail is None or total is not None or own:
         return 0
     return int(min(round(END_FADE * 100), max(0, int(end) - round(END_RELEASE * 100))))
