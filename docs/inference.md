@@ -80,6 +80,28 @@ pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once 
 embedding) when you reuse a voice to skip it. The optional Mamba kernels (`requirements.txt`) were not used for these
 numbers.
 
+The flow is sampled by [renderer-v5/fast_flow.py](../renderer-v5/fast_flow.py): what does not change over the Euler steps
+(the global condition and its per-block projections, the hard / context / known inputs) is computed once per chunk, and
+the conditional and unconditional passes of guidance run as one batch. In float32 the latent is the one `model_v2.sample`
+gives, to rounding (127 dB SNR, `release/fast_flow_check.py`). `Engine(flow_dtype=torch.float16)` (command line
+`--flow-dtype float16`) runs the flow under autocast: faster on a GPU, 62 dB against float32 (`bfloat16`: 42 dB). The
+watermark runs on the engine's device, without `torch.compile` (AudioSeal recompiles for every new length, which made
+the compiled path slower for speech).
+
+RTX 4090 and Intel Core i7-14700 (28 threads), PyTorch 2.15, default arguments; 20 different sentences, each once after
+one warm-up sentence, so every length is new:
+
+| | 20 sentences, median | 91 characters (21 s of speech) | 165 characters (38 s) |
+|---|---:|---:|---:|
+| RTX 4090, before `fast_flow.py` and the watermark change | 0.59 s | 1.32 s | 2.29 s |
+| RTX 4090 | 0.25 s | 0.72 s | 1.10 s |
+| RTX 4090, `flow_dtype=torch.float16` | 0.20 s | 0.50 s | 0.76 s |
+| CPU, before | 9.2 s | 32.7 s | 49.2 s |
+| CPU | 8.0 s | 31.1 s | 48.4 s |
+
+The gain is mostly on the GPU, where the flow's many small calls and the CPU-side watermark dominated; on the CPU the
+change is small. The CPU rows were measured while an unrelated training job used the GPU of the same machine.
+
 ## Reproducibility
 
 The output depends only on the text, the arguments and the seed. `release/same_speech.py <file A> <file B>` compares two

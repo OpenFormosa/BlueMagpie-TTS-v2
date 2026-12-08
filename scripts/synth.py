@@ -26,11 +26,13 @@ def main():
     ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', type=float, default=2.5)
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
+    ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
     a = ap.parse_args()
     if not a.text and not a.file:
         ap.error('give a text or --file')
+    import torch
     from engine import Engine
-    t0 = time.time(); eng = Engine(device=a.device); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
+    t0 = time.time(); eng = Engine(device=a.device, flow_dtype=getattr(torch, a.flow_dtype)); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
     voice = np.load(a.voice) if a.voice else None
     jobs = [(a.text, Path(a.out))] if a.text else [(l.strip(), Path(a.outdir) / f'{k:04d}.wav') for k, l in enumerate(open(a.file, encoding='utf-8')) if l.strip()]
     for text, out in jobs:
