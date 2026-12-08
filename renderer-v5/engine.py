@@ -27,7 +27,7 @@ Voice: every chunk is conditioned on one CAM++ speaker embedding --
 
 Emphasis [字]{重}: the syllable is lengthened (control.EMPH_SCALE) and, with a renderer trained for it (train_v4c.py: the
 checkpoint's args have `t1`), marked as prominent through the score encoder's stress input."""
-import json, os, re, subprocess, sys, zlib
+import json, numbers, os, re, subprocess, sys, zlib
 from dataclasses import replace
 from pathlib import Path
 
@@ -51,6 +51,7 @@ from gen_v5 import controls  # noqa: E402
 from control import MarkupError as Unsupported, parse, plan_chunk, split_spans  # noqa: E402
 from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
+import fast_flow  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -62,10 +63,6 @@ STEPS = 8                                                    # Euler steps of th
                                                              # ab10 2 / 4 / 0), 8 = 16 (1 / 5 / 1) and 32 adds nothing (1 / 5 / 0)
 CFG = 2.5                                                    # guidance of the flow: a number, or a schedule over the Euler steps
                                                              # (model_v2.guidance_at: 'linear:2.5:1.1', 'interval:2.5:0.25:0.75')
-LEAD_IN = 0.0                                                # seconds of silence rendered before the first phone of a chunk that starts from
-                                                             # nothing (no prefix) and cut off again after decoding, so the timing is unchanged.
-                                                             # The flow and the decoder are causal and start from zero padding; a
-                                                             # sentence-initial aspirated stop can lose its aspiration (issue #7)
 TAIL_GUIDANCE = None                                         # (scale, seconds): flow guidance on the phrase tails, i.e. the last `seconds` of speech
                                                              # before every pause of at least TAIL_PAUSE and before the end of a chunk, plus the
                                                              # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere.  The
@@ -129,11 +126,10 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, lead_in=LEAD_IN, tail_guidance=TAIL_GUIDANCE):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
-        self.lead_in = float(lead_in or 0.0)      # LEAD_IN
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
@@ -202,6 +198,10 @@ class Engine:
         if prior:
             from voice_prior import load_prior
             self.prior = load_prior(prior, dev)
+        # sampling (fast_flow.py): per-chunk constants computed once, guidance as one batch of two.  flow_dtype None = float32 (same latent
+        # as model_v2.sample to rounding); torch.float16 / torch.bfloat16 = autocast, faster on a GPU (docs/inference.md, Speed)
+        self.flow_dtype = flow_dtype or torch.float32
+        self.wm_device = str(dev) if dev.type in ('cuda', 'mps') else 'cpu'      # the watermark runs where the engine runs
 
     def set_rec(self, rec=None):
         """recording condition the output should have (v6f checkpoints; ignored by older ones): None = unspecified (the model reads it from
@@ -704,12 +704,8 @@ class Engine:
         if plan_only:
             return info, None, None, None
         units, tk, uc = [], [], []                              # uc: the character each unit belongs to (-1 = silence)
-        pad = 0
-        if prefix is None and self.lead_in > 0:                # LEAD_IN: silence in front that is rendered and cut off again (even: 20 ms frames)
-            pad = max(0, int(round(self.lead_in * 100)) - int(p[0])); pad += pad % 2
-        info['lead_pad'] = pad
-        if p[0] + pad:
-            units.append((SIL, int(p[0]) + pad, 0)); tk.append(f['prefix_token'] + shift); uc.append(-1)
+        if p[0]:
+            units.append((SIL, int(p[0]), 0)); tk.append(f['prefix_token'] + shift); uc.append(-1)
         for k in range(n):
             units.append((phones[k], int(d[k]), int(stress[k]) if self.has_stress else 0)); tk.append(int(token[k])); uc.append(char_of[k][0])
             if p[k + 1]:
@@ -729,10 +725,6 @@ class Engine:
             w = tail_weights(units, rb['latent_mask'].shape[1], tg[1])
             rb['tail_w'] = torch.as_tensor(w, device=dev, dtype=cond.hard.dtype)[None, :, None]; info['tail_frames'] = int((w > 0).sum())
         info['units'] = [(u[0], u[1], u[2], c) for u, c in zip(units, uc)]; info['skip'] = 0
-        if pad:                                                 # the units describe the output, which starts after the cut
-            u0 = info['units'][0]; info['units'][0] = (u0[0], u0[1] - pad, u0[2], u0[3])
-            if info['units'][0][1] == 0:
-                info['units'].pop(0)
         if prefix is not None and self.has_known and prefix['latent'].shape[1] >= 2:
             lat = prefix['latent']; K = lat.shape[1] - lat.shape[1] % 2; lat = lat[:, -K:].to(cond.hard.dtype); T = cond.hard.shape[1]
             front = lambda x, p=None: torch.cat([x.new_zeros(1, K, x.shape[-1]) if p is None else p[:, -K:].to(x.dtype), x], 1)
@@ -819,15 +811,19 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, plan_only, prefix)
         if plan_only:
             return None, info
-        w = rb.get('tail_w')
-        z = (sample(self.system.flow, cond, rb['latent_mask'], steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 and w is None else
-             self.sample_scaled(cond, rb['latent_mask'], steps, cfg, un, seed, w)).float()
+        valid = rb['latent_mask']; w = rb.get('tail_w')
+        if fast_flow.supported(self.system.flow) and w is None and isinstance(cfg, numbers.Real):      # a schedule or TAIL_GUIDANCE: the sampler below
+            z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
+            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, cfg, z0, self.flow_dtype)
+        else:
+            z = (sample(self.system.flow, cond, valid, steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 and w is None else
+                 self.sample_scaled(cond, valid, steps, cfg, un, seed, w)).float()
         K = info['skip']
         if K:                                                   # decode with the real prefix as left context: the waveform continues it
             z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
             y = self.decode(torch.cat([ctxt, z], 1))[ctxt.shape[1] * 320:].cpu().numpy()
         else:
-            y = self.decode(z).cpu().numpy()[info['lead_pad'] * 160:]
+            y = self.decode(z).cpu().numpy()
         want = info['ticks'] * 160
         y = np.pad(y, (0, max(0, want - len(y))))[:want]
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
@@ -864,9 +860,8 @@ class Engine:
                     vu = flow(zk, t, u, None); v = vu + g * (v - vu)
                 cache[k] = zk[:, -R:]; zk = zk + v / steps
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
-        lead = info['lead_pad'] // 2; emitted += lead              # LEAD_IN frames: decoder context only
         while a < T:
-            n = (first_block or block) + lead if a == K else block
+            n = (first_block or block) if a == K else block
             b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2
             c, u = cond.slice(left, b), un.slice(left, b); zk = z0[:, a:b]
             for k in range(steps):

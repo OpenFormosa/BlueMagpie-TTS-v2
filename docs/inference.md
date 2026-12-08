@@ -25,20 +25,20 @@ and `info['description']` the description the model was given ([taiwanese.md](ta
 | `rate` | global speed factor (> 1 faster) |
 | `duration` | exact length of the whole output in seconds |
 | `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
-| `cfg` | guidance of the flow. A number is used at every step. A schedule over the 8 steps is also accepted: `'linear:2.5:1.1'` (2.5 at the first step, 1.1 at the last) or `'interval:2.5:0.25:0.75'` (2.5 on the steps with 0.25 ≤ t < 0.75, none elsewhere; a step without guidance is faster) |
+| `cfg` | guidance of the flow. A number is used at every step. A schedule over the 8 steps is also accepted: `'linear:2.5:1.1'` (2.5 at the first step, 1.1 at the last) or `'interval:2.5:0.25:0.75'` (2.5 on the steps with 0.25 ≤ t < 0.75, none elsewhere) |
 
 Long text is cut at sentence punctuation into chunks of at most 60 characters (`max_chars`); every chunk is rendered with
 the same voice.
 
-`Engine(lead_in=0.12)` renders 120 ms of silence before the first sound of every chunk that starts from nothing, then
-cuts it off again, so the timing of the output does not change. The flow and the decoder are causal and start from
-zero padding; the extra silence gives them a start more like the one they were trained on, which can help a
-sentence-initial aspirated consonant (提醒您) keep its aspiration (issue #7).
-
 `Engine(tail_guidance=(1.0, 0.2))` uses guidance 1.0 instead of `cfg` on the phrase tails: the last 0.2 s of speech
 before every pause of at least 120 ms and before the end of a chunk, plus the first 0.1 s of that pause (40 ms ramps
-at both edges). The rest of the speech keeps `cfg`. Experimental: it targets tails that sound buzzy or grainy
-(issue #8); the default is `None`, the same guidance everywhere.
+at both edges). The rest of the speech keeps `cfg`. It is experimental and off by default (`None`). At `cfg` 2.5 the
+tails are more periodic than read speech, which can sound buzzy (issue #8). On our test sentences this option moved
+the spectral flatness of the last 300 ms from 0.11 to 0.13 (read speech: about 0.17 to 0.19), with the character
+error rate, DNSMOS and voice similarity unchanged within noise.
+
+A `cfg` schedule or `tail_guidance` uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype`
+does not apply to it.
 
 ### Streaming
 
@@ -73,7 +73,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--lead-in 0.12] [--tail-guidance 1.0:0.2] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 
@@ -90,6 +90,28 @@ Loading the engine takes 10 s to 1 min (longer the first time, while the files a
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved
 embedding) when you reuse a voice to skip it. The optional Mamba kernels (`requirements.txt`) were not used for these
 numbers.
+
+The flow is sampled by [renderer-v5/fast_flow.py](../renderer-v5/fast_flow.py): what does not change over the Euler steps
+(the global condition and its per-block projections, the hard / context / known inputs) is computed once per chunk, and
+the conditional and unconditional passes of guidance run as one batch. In float32 the latent is the one `model_v2.sample`
+gives, to rounding (127 dB SNR, `release/fast_flow_check.py`). `Engine(flow_dtype=torch.float16)` (command line
+`--flow-dtype float16`) runs the flow under autocast: faster on a GPU, 62 dB against float32 (`bfloat16`: 42 dB). The
+watermark runs on the engine's device, without `torch.compile` (AudioSeal recompiles for every new length, which made
+the compiled path slower for speech).
+
+RTX 4090 and Intel Core i7-14700 (28 threads), PyTorch 2.15, default arguments; 20 different sentences, each once after
+one warm-up sentence, so every length is new:
+
+| | 20 sentences, median | 91 characters (21 s of speech) | 165 characters (38 s) |
+|---|---:|---:|---:|
+| RTX 4090, before `fast_flow.py` and the watermark change | 0.59 s | 1.32 s | 2.29 s |
+| RTX 4090 | 0.25 s | 0.72 s | 1.10 s |
+| RTX 4090, `flow_dtype=torch.float16` | 0.20 s | 0.50 s | 0.76 s |
+| CPU, before | 9.2 s | 32.7 s | 49.2 s |
+| CPU | 8.0 s | 31.1 s | 48.4 s |
+
+The gain is mostly on the GPU, where the flow's many small calls and the CPU-side watermark dominated; on the CPU the
+change is small. The CPU rows were measured while an unrelated training job used the GPU of the same machine.
 
 ## Reproducibility
 
