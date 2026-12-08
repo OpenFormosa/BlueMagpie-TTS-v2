@@ -26,6 +26,7 @@ def main():
     ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', default=None, help='guidance: a number, linear:START:END or interval:SCALE:LO:HI (default: the engine default)')
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
     ap.add_argument('--tail-guidance', default=None, help='SCALE:SECONDS, guidance on the last SECONDS of speech before each pause and at the end (default: the engine default, 1.0:0.2); off = cfg everywhere')
+    ap.add_argument('--end-pause', default=None, help='SECONDS, the least silence after the last word of each chunk (default: the engine default, 0.3); off = the planned end')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
     a = ap.parse_args()
@@ -38,6 +39,8 @@ def main():
     opt = dict(flow_dtype=getattr(torch, a.flow_dtype))
     if a.tail_guidance is not None:
         opt['tail_guidance'] = E.parse_tail(a.tail_guidance)
+    if a.end_pause is not None:
+        opt['end_pause'] = None if a.end_pause.strip().lower() in ('off', 'none') else float(a.end_pause)
     t0 = time.time(); eng = Engine(device=a.device, **opt); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
     voice = np.load(a.voice) if a.voice else None
     jobs = [(a.text, Path(a.out))] if a.text else [(l.strip(), Path(a.outdir) / f'{k:04d}.wav') for k, l in enumerate(open(a.file, encoding='utf-8')) if l.strip()]

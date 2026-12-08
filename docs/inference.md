@@ -43,6 +43,16 @@ Taiwanese (`[台語]` text) has its own setting, `Engine(tail_guidance_nan=None)
 syllable keeps its citation tone, and in our check the tail guidance changed the final F0 slope of 4 of 33
 Taiwanese phrase ends (0 of 35 just before the tails). Pass `tail_guidance_nan=(1.0, 0.2)` to use it there too.
 
+`Engine(end_pause=0.3)`, the default, leaves at least 0.3 s of silence after the last word of every chunk. The timing
+model plans almost no silence there, and the renderer puts the release of the last syllable into that silence. With the
+40 to 50 ms it got before, a chunk often stopped while its last vowel still sounded. In our first check (two sentences,
+8 seeds each, rate 1.2) the loudest point of the last 40 ms went from −24 dB to −56 dB relative to the peak (median),
+all 16 below −50 dB, with the speech itself and the character error rate unchanged.
+It is not applied when a chunk has to fill a time window (`duration=` or a cue), nor where the text sets that pause
+itself (`…。{0.5s}`). `Engine(end_pause=None)` (command line `--end-pause off`) keeps the planned end, as in earlier
+versions. Taiwanese has its own setting, `Engine(end_pause_nan=None)`, off by default: it has not been measured there yet.
+The self-anchoring pass keeps the planned end, so a seed keeps its voice.
+
 A `cfg` schedule uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype` does not apply to it.
 
 ### Streaming
@@ -78,7 +88,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--end-pause 0.3 | off] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 

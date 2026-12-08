@@ -71,6 +71,15 @@ TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds):
 TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for Taiwanese ([台語] text): off.  A phrase-final syllable keeps its citation tone, and
                                                              # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
+END_PAUSE = 0.3                                              # seconds: the least silence after the last phone of a chunk with natural timing.  The timing
+                                                             # model plans almost none there (training windows end arbitrarily), so the plan gives the
+                                                             # 5-tick floor of its edge clamp; the renderer puts the release of the last syllable into
+                                                             # that silence, and in 40-50 ms it does not fit: the chunk stopped while the vowel still
+                                                             # sounded (2026-12-08, 16 renders at rate 1.2: last 40 ms at -24 dB re peak, median; with
+                                                             # 0.3 s -56 dB, all 16 below -50 dB, the speech itself and CER unchanged).  Not applied when
+                                                             # the chunk has to fill a time window (duration= or a cue), nor where the text sets that pause
+                                                             # itself ('...。{0.5s}').  None = the plan as it is, as in earlier versions
+END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): not measured yet, the plan as it is
 READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
                                                              # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
                                                              # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
@@ -135,12 +144,13 @@ def load_renderer(path):
 
 class Engine:
     def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
-                 read_as=READ_AS):
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         self.tail_guidance_nan = None if tail_guidance_nan is None else tuple(float(x) for x in tail_guidance_nan)      # TAIL_GUIDANCE_NAN
+        self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
         self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
@@ -267,6 +277,11 @@ class Engine:
                 raise Unsupported(f'front end cannot read {text!r}: {o["error"]}')
             self.fe_cache[key] = o
         return self.fe_cache[key]
+
+    def end_ticks(self):
+        """END_PAUSE of what is being rendered (END_PAUSE_NAN for Taiwanese) in ticks; None = the planned end"""
+        end = getattr(self, 'end_pause_nan', END_PAUSE_NAN) if (getattr(self, 'nan_mode', False) or getattr(self, 'tl_tag', None)) else getattr(self, 'end_pause', END_PAUSE)
+        return None if end is None else int(round(end * 100))
 
     def zh_text(self, text, keep=()):
         """the text as the Mandarin front end is given it: the READ_AS characters replaced (same length, so every offset stays), except
@@ -708,7 +723,8 @@ class Engine:
         if ctl.get('lead') is not None and not any(k == -1 for k, _ in pauses):
             pauses.append((-1, ctl['lead']))               # a chunk that starts at a cue: the speech begins right away
         punct = [k + 1 < n and char_of[k] != char_of[k + 1] and bool(PUNCT.search(text[char_of[k][1]:char_of[k + 1][0]])) for k in range(n)]
-        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit)
+        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit,
+                                       tail=self.end_ticks())
         if self.auto_prominence > 0 and self.has_stress and not stress.any() and not nan:
             stress = self.prominence(phones, syl_of, d)
         if nan and not self.nan_stress:                        # an emphasised stretch is only lengthened: the stress input was never trained on unit rows
@@ -923,11 +939,12 @@ class Engine:
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
         elif source == 'anchor':
-            tg, self.tail_guidance = self.tail_guidance, None       # the anchor only picks the voice: rendered with cfg everywhere, as before
-            try:                                                   # TAIL_GUIDANCE became the default, so a seed keeps its voice and timing
+            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN)
+            self.tail_guidance = self.end_pause = self.end_pause_nan = None      # the anchor only picks the voice: rendered with cfg everywhere and the
+            try:                                                   # planned end, as before; TAIL_GUIDANCE and END_PAUSE became defaults, so a seed keeps its voice
                 y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, rate, chunks[0]['ctl'])
             finally:
-                self.tail_guidance = tg
+                self.tail_guidance, self.end_pause, self.end_pause_nan = saved
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
         else:
             emb = None
