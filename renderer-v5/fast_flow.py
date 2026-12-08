@@ -7,6 +7,8 @@ weights and arithmetic are the flow's own, so in float32 the latent matches mode
 355-frame chunk).  `dtype=torch.float16` / `torch.bfloat16` runs the flow under autocast (CUDA): faster again, 59 dB / 41 dB.
 
     z = sample(flow, cond, uncond, valid_mask, steps, guidance, z0, dtype=torch.float32)
+
+guidance is a number, or a tensor [B or 1, T, 1] with one value per latent frame (Engine.tail_guidance).
 """
 import math
 
@@ -55,10 +57,14 @@ def _velocity(flow, z, t, base, inject, valid, paired, dtype):
 
 @torch.inference_mode()
 def sample(flow, cond, uncond, valid_mask, steps, guidance, z0, dtype=torch.float32):
-    """z0: the starting noise, already multiplied by the mask (as model_v2.sample draws it) -> latent [B, T, D] float32"""
+    """z0: the starting noise, already multiplied by the mask (as model_v2.sample draws it) -> latent [B, T, D] float32;
+    guidance: a number, or per-frame values [B or 1, T, 1]"""
     b, frames = valid_mask.shape
     paired = F.pad(valid_mask, (0, frames % 2), value=False).reshape(b, -1, 2).any(-1)
-    cfg = guidance != 1.0
+    if torch.is_tensor(guidance):
+        guidance, cfg = guidance.float(), True
+    else:
+        cfg = guidance != 1.0
     amp = torch.autocast(z0.device.type, dtype=dtype, enabled=dtype != torch.float32)
     with amp:
         base, inject = _constants(flow, cond, valid_mask, dtype)

@@ -63,10 +63,10 @@ STEPS = 8                                                    # Euler steps of th
                                                              # ab10 2 / 4 / 0), 8 = 16 (1 / 5 / 1) and 32 adds nothing (1 / 5 / 0)
 CFG = 2.5                                                    # guidance of the flow: a number, or a schedule over the Euler steps
                                                              # (model_v2.guidance_at: 'linear:2.5:1.1', 'interval:2.5:0.25:0.75')
-TAIL_GUIDANCE = None                                         # (scale, seconds): flow guidance on the phrase tails, i.e. the last `seconds` of speech
+TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds): flow guidance on the phrase tails, i.e. the last `seconds` of speech
                                                              # before every pause of at least TAIL_PAUSE and before the end of a chunk, plus the
-                                                             # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere.  The
-                                                             # tails come out more periodic than read speech at cfg 2.5 (issue #8)
+                                                             # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere (the default
+                                                             # before 2026-12-08).  At cfg 2.5 the tails come out more periodic than read speech (issue #8)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
@@ -89,7 +89,9 @@ DEC_CONTEXT, DEC_LOOKAHEAD = 80, 2                 # decoder: 66 latent frames o
 
 
 def parse_tail(text):
-    """'1.0:0.2' -> (1.0, 0.2): TAIL_GUIDANCE from the command line"""
+    """'1.0:0.2' -> (1.0, 0.2), 'off' -> None: TAIL_GUIDANCE from the command line"""
+    if str(text).strip().lower() in ('off', 'none'):
+        return None
     scale, seconds = (float(x) for x in str(text).split(':'))
     return scale, seconds
 
@@ -812,9 +814,9 @@ class Engine:
         if plan_only:
             return None, info
         valid = rb['latent_mask']; w = rb.get('tail_w')
-        if fast_flow.supported(self.system.flow) and w is None and isinstance(cfg, numbers.Real):      # a schedule or TAIL_GUIDANCE: the sampler below
+        if fast_flow.supported(self.system.flow) and isinstance(cfg, numbers.Real):      # a cfg schedule: the sampler below
             z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
-            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, cfg, z0, self.flow_dtype)
+            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, self.guide(cfg, w), z0, self.flow_dtype)      # TAIL_GUIDANCE: one value per frame
         else:
             z = (sample(self.system.flow, cond, valid, steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 and w is None else
                  self.sample_scaled(cond, valid, steps, cfg, un, seed, w)).float()
