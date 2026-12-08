@@ -71,6 +71,9 @@ TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds):
 TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for Taiwanese ([台語] text): off.  A phrase-final syllable keeps its citation tone, and
                                                              # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
+READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
+                                                             # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
+                                                             # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -131,12 +134,14 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
+                 read_as=READ_AS):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         self.tail_guidance_nan = None if tail_guidance_nan is None else tuple(float(x) for x in tail_guidance_nan)      # TAIL_GUIDANCE_NAN
+        self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
         self.renderer_path = renderer
@@ -262,6 +267,14 @@ class Engine:
                 raise Unsupported(f'front end cannot read {text!r}: {o["error"]}')
             self.fe_cache[key] = o
         return self.fe_cache[key]
+
+    def zh_text(self, text, keep=()):
+        """the text as the Mandarin front end is given it: the READ_AS characters replaced (same length, so every offset stays), except
+        inside the `keep` spans [(a, b, ...)] (Tâi-lô stretches, which are not read by that front end)"""
+        table = getattr(self, 'read_as', READ_AS)
+        if not table or not any(c in table for c in text):
+            return text
+        return ''.join(c if any(k[0] <= i < k[1] for k in keep) else table.get(c, c) for i, c in enumerate(text))
 
     def tl_units(self, reading, rate=1.0, attempt=0):
         """Tâi-lô text (tone marks or digits) -> (units, frames per run) from the Tâi-lô -> units model"""
@@ -559,9 +572,9 @@ class Engine:
         from tailo_text import parse as tl_parse
         pr = [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')]
         try:
-            f = self.frontend(text, pr)
+            f = self.frontend(self.zh_text(text, tls), pr)
         except Unsupported:
-            safe = list(text)
+            safe = list(self.zh_text(text, tls))
             for a, b, _ in tls:
                 safe[a:b] = [c if PUNCT.match(c) or c.isspace() else '的' for c in text[a:b]]
             f = self.frontend(''.join(safe), pr); f = dict(f, lm_text=f.get('lm_text', ''.join(safe)))
@@ -627,7 +640,7 @@ class Engine:
             elif tls:                                          # a Mandarin / English sentence with Tâi-lô stretches: their words are replaced by Tâi-lô phones
                 f = self.tl_splice(text, ctl, tls)
             else:
-                f = self.frontend(text, [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')])
+                f = self.frontend(self.zh_text(text), [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')])
             lm_text = f.get('lm_text', text)                       # forced readings: the prompt shows a character that is normally read that way
             iu = self.render_ids([{'role': 'user', 'content': lm_text}]); ids, shift = iu, 0
             assert len(iu) == f['n_tokens']

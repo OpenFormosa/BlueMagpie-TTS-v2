@@ -19,6 +19,9 @@ can be combined (`[行]{hang2 重}`) and spans can be nested.
 Durations are planned in 10 ms steps and rendered in 20 ms frames: cue starts are exact, span lengths exact to 10 ms,
 and `duration=` makes the whole output exactly that long.
 
+The Mandarin front end reads 唸 as 念 (niàn, the Taiwan reading; its dictionary only has diàn). A reading in the markup
+still wins: `[唸]{dian4}`. `Engine(read_as={})` turns this off.
+
 ## Examples
 
 ```python
