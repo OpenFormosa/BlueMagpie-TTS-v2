@@ -39,6 +39,10 @@ similarity unchanged within noise. `Engine(tail_guidance=None)` (command line `-
 everywhere, which was the default before 2026-12-08. The self-anchoring pass of `no_reference='anchor'` always uses
 `cfg` everywhere, so a seed keeps the voice and the timing it had before; only the tails change.
 
+Taiwanese (`[台語]` text) has its own setting, `Engine(tail_guidance_nan=None)`, off by default. A phrase-final
+syllable keeps its citation tone, and in our check the tail guidance changed the final F0 slope of 4 of 33
+Taiwanese phrase ends (0 of 35 just before the tails). Pass `tail_guidance_nan=(1.0, 0.2)` to use it there too.
+
 A `cfg` schedule uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype` does not apply to it.
 
 ### Streaming
