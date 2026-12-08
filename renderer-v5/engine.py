@@ -67,6 +67,7 @@ TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds):
                                                              # before every pause of at least TAIL_PAUSE and before the end of a chunk, plus the
                                                              # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere (the default
                                                              # before 2026-12-08).  At cfg 2.5 the tails come out more periodic than read speech (issue #8)
+                                                             # The self-anchoring pass keeps cfg everywhere, so a seed keeps its voice and timing
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
@@ -906,7 +907,11 @@ class Engine:
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
         elif source == 'anchor':
-            y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, rate, chunks[0]['ctl'])
+            tg, self.tail_guidance = self.tail_guidance, None       # the anchor only picks the voice: rendered with cfg everywhere, as before
+            try:                                                   # TAIL_GUIDANCE became the default, so a seed keeps its voice and timing
+                y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, rate, chunks[0]['ctl'])
+            finally:
+                self.tail_guidance = tg
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
         else:
             emb = None
