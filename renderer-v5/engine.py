@@ -68,6 +68,8 @@ TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds):
                                                              # first TAIL_AFTER of that pause; the rest keeps cfg.  None = cfg everywhere (the default
                                                              # before 2026-12-08).  At cfg 2.5 the tails come out more periodic than read speech (issue #8)
                                                              # The self-anchoring pass keeps cfg everywhere, so a seed keeps its voice and timing
+TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for Taiwanese ([台語] text): off.  A phrase-final syllable keeps its citation tone, and
+                                                             # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
@@ -129,11 +131,12 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
+        self.tail_guidance_nan = None if tail_guidance_nan is None else tuple(float(x) for x in tail_guidance_nan)      # TAIL_GUIDANCE_NAN
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
         self.renderer_path = renderer
@@ -960,18 +963,19 @@ class Engine:
         if text.lstrip().startswith(NAN_TAG) and self.tl_ok and self.tl_tag is None:      # Taiwanese through the PHONE path: text -> Tâi-lô -> phones with tones, the ordinary timing model and renderer
             place, description = self.place_accent(description)            # '臺北腔' in the description: that place's readings (nan/accent_region.py)
             self.tl_tag = NAN_TAG; self.tl_place = place; rec0, self.rec = self.rec, None          # the Taiwanese rows carry no recording condition
+            tg0, self.tail_guidance = self.tail_guidance, self.tail_guidance_nan
             try:
                 body = self.tw_text(text.lstrip()[len(NAN_TAG):]); y, info = self.synth(body, description, reference, seed, steps, cfg, rate, max_chars, no_reference, voice, duration, fit, continuity, prompt, embedding, tempo)
                 return y, dict(info, tw_text=body, **(dict(place=place, description=description) if place else {}))
             finally:
-                self.tl_tag = None; self.tl_place = None; self.rec = rec0
+                self.tl_tag = None; self.tl_place = None; self.rec = rec0; self.tail_guidance = tg0
         if text.lstrip().startswith(NAN_TAG) and not self.nan_mode and self.tl_tag is None:      # Taiwanese, UNIT path (renderers without the Tâi-lô rows): the unit front end (_prepare)
-            self.nan_tts(); self.nan_mode = True
+            self.nan_tts(); self.nan_mode = True; tg0, self.tail_guidance = self.tail_guidance, self.tail_guidance_nan
             try:
                 return self.synth(text.lstrip()[len(NAN_TAG):], description, reference, seed, steps, cfg, rate, max_chars,
                                   'prior' if no_reference == 'anchor' and self.prior is not None else no_reference, voice, duration, fit, continuity, prompt, embedding, tempo)
             finally:
-                self.nan_mode = False
+                self.nan_mode = False; self.tail_guidance = tg0
         if TL_MARK.search(text) and not self.nan_mode and not self.tl_ok:               # a Mandarin sentence with Tâi-lô stretches: the unit front end with Mandarin phones for the plain text
             self.nan_tts(); self.nan_mode = True; self.nan_base = 'zh'
             try:
@@ -1012,17 +1016,18 @@ class Engine:
         if text.lstrip().startswith(NAN_TAG) and self.tl_ok and self.tl_tag is None:      # Taiwanese through the PHONE path, as in synth()
             place, description = self.place_accent(description)
             self.tl_tag = NAN_TAG; self.tl_place = place; rec0, self.rec = self.rec, None
+            tg0, self.tail_guidance = self.tail_guidance, self.tail_guidance_nan
             try:
                 yield from self.synth_stream(self.tw_text(text.lstrip()[len(NAN_TAG):]), description, reference, seed, steps, cfg, rate, max_chars, no_reference, voice, duration, fit, block, continuity, prompt, tempo)
             finally:
-                self.tl_tag = None; self.tl_place = None; self.rec = rec0
+                self.tl_tag = None; self.tl_place = None; self.rec = rec0; self.tail_guidance = tg0
             return
         if text.lstrip().startswith(NAN_TAG) and not self.nan_mode and self.tl_tag is None:      # Taiwanese, UNIT path (renderers without the Tâi-lô rows)
-            self.nan_tts(); self.nan_mode = True
+            self.nan_tts(); self.nan_mode = True; tg0, self.tail_guidance = self.tail_guidance, self.tail_guidance_nan
             try:
                 yield from self.synth_stream(text.lstrip()[len(NAN_TAG):], description, reference, seed, steps, cfg, rate, max_chars, no_reference, voice, duration, fit, block, continuity, prompt, tempo)
             finally:
-                self.nan_mode = False
+                self.nan_mode = False; self.tail_guidance = tg0
             return
         if TL_MARK.search(text) and not self.nan_mode and not self.tl_ok:
             self.nan_tts(); self.nan_mode = True; self.nan_base = 'zh'
