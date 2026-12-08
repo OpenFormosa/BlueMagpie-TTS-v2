@@ -43,6 +43,24 @@ Taiwanese (`[台語]` text) has its own setting, `Engine(tail_guidance_nan=None)
 syllable keeps its citation tone, and in our check the tail guidance changed the final F0 slope of 4 of 33
 Taiwanese phrase ends (0 of 35 just before the tails). Pass `tail_guidance_nan=(1.0, 0.2)` to use it there too.
 
+`Engine(end_pause=0.3)`, the default, leaves at least 0.3 s of silence after the last word of every chunk. The renderer
+puts the release of the last syllable into the silence that follows it. At rate 1 the timing model plans at most 0.3 s
+there and often less (0.06 to 0.31 s on 12 test sentences with 2 seeds each); a faster `rate` shortens it further. When
+the silence is short, the chunk stops while the last vowel still sounds. On two lines whose planned end was 40 and 50 ms
+(another voice, rate 1.2), the loudest point of the last 40 ms went from −23 dB to −58 dB relative to the peak (median
+of 16 renders); among the 12 sentences, the one end that was cut went from −38 dB to −62 dB. On the 12 sentences the
+character error rate stayed at 1.79%. In 1 of the 16 renders of the two lines, the speech recognizer heard an extra short
+syllable at the end.
+
+The last 0.1 s of that silence fades to zero. A silence longer than the one the renderer planned sometimes makes it
+start a new sound at the very end (in 5 of 11 lengthened ends, up to −34 dB); the fade removes it and never comes closer
+than 0.2 s to the last word. At rate 1.2 the last vowel can run up to 0.18 s into the silence, so the fade may take its
+quiet end (at most −33 dB in our check). Neither is applied when a chunk has to fill a time window (`duration=` or a
+cue), nor where the text sets that pause itself (`…。{0.5s}`). Long texts get about 0.1 s more between chunks.
+`Engine(end_pause=None)` (command line `--end-pause off`) keeps the planned end, as before. Taiwanese has its own
+setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass keeps the planned end, so a seed keeps
+its voice.
+
 A `cfg` schedule uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype` does not apply to it.
 
 ### Streaming
@@ -78,7 +96,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--end-pause 0.3 | off] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 

@@ -146,13 +146,14 @@ def split_spans(text, max_chars=60, hard=(), protect=()):
     return [(a, b) for a, b in out if re.search(r'[一-鿿0-9A-Za-z]', text[a:b])]
 
 
-def plan_chunk(phones, char_of, natural, pause, elasticity, spans, pauses, punct_after, total=None, fit='fill', edge=3):
+def plan_chunk(phones, char_of, natural, pause, elasticity, spans, pauses, punct_after, total=None, fit='fill', edge=3, tail=None):
     """Final integer plan of one chunk.
       phones      symbols of the spoken phones (N)                char_of   (a, b) character span each phone belongs to
       natural     the timing model's durations in ticks (N)        pause     its pauses: [lead, after phone 1, ..., after phone N]
       elasticity  per phone                                         punct_after  True where a comma-like mark follows the phone
       spans       local spans with phone index sets: dict(idx=[...], dur, rate, emph)     pauses  [(phone index or -1 for the lead, ticks)]
       total       ticks the whole chunk must take (None = natural)   fit   'fill' exact | 'max' only compress
+      tail        with natural timing (total None), the least silence after the last phone in ticks, unless `pauses` sets it (engine END_PAUSE)
     -> dur (N), pause (N + 1), stress (N), report"""
     n = len(phones); d = np.asarray(natural, np.float64).copy(); p = np.asarray(pause, np.float64).copy(); stress = np.zeros(n, np.int64)
     fixed_d = np.zeros(n, bool); fixed_p = np.zeros(n + 1, bool); report = dict(natural_ticks=float(d.sum() + p.sum()), infeasible=[])
@@ -164,6 +165,8 @@ def plan_chunk(phones, char_of, natural, pause, elasticity, spans, pauses, punct
             d[idx] *= s['rate']; inner = idx[:-1] + 1; p[inner] *= s['rate']
     for k, ticks in pauses:
         p[k + 1] = ticks; fixed_p[k + 1] = True
+    if tail is not None and total is None and not fixed_p[n]:
+        p[n] = max(p[n], tail)                                # room for the release of the last syllable
 
     def fit_units(di, pi, target, label):
         """di: phone indices, pi: pause slots that may flex -> writes d, p; returns feasibility"""

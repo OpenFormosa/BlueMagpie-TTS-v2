@@ -71,6 +71,26 @@ TAIL_GUIDANCE = (1.0, 0.2)                                   # (scale, seconds):
 TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for Taiwanese ([台語] text): off.  A phrase-final syllable keeps its citation tone, and
                                                              # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
+END_PAUSE = 0.3                                              # seconds: the least silence after the last phone of a chunk with natural timing.  The timing
+                                                             # model plans at most 30 ticks there and often less (2026-12-08: 6-31 ticks on 12 sentences x
+                                                             # 2 seeds at rate 1.0; 4-5 on two lines with another voice at rate 1.2, where lock_tempo also
+                                                             # divides it by the rate).  The renderer puts the release of the last syllable into that
+                                                             # silence; when it is short, the chunk stops while the vowel still sounds (those two lines:
+                                                             # last 40 ms at -23 dB re peak, median of 16 renders; with 0.3 s and END_FADE -58 dB, and 1
+                                                             # of the 16 got an extra short syllable at the end; the 12 sentences: CER the same, 1.79%).
+                                                             # Not applied when the chunk has to fill a time window (duration= or a cue), nor
+                                                             # where the text sets that pause itself ('...。{0.5s}').  None = the plan as it is, as before
+END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): off, the plan as it is
+END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: wherever END_PAUSE applies, the last END_FADE of the chunk fades to zero (raised
+                                                             # cosine), never closer than END_RELEASE to the last phone.  A silence longer than the one the
+                                                             # renderer planned reads to it as a gap before more speech: it sometimes starts a sound at the
+                                                             # very end (2026-12-08: 5 of 11 lengthened ends rose 8-16 dB in their last 50 ms, the loudest
+                                                             # to -34 dB re peak).  At rate 1.0 the release is below -30 dB by the end of the last phone
+                                                             # (median of 24 renders, at most 40 ms after it); at rate 1.2 it ran on up to 0.18 s (the two
+                                                             # lines above), and the fade met at most -33 dB of it
+READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
+                                                             # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
+                                                             # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -97,6 +117,25 @@ def parse_tail(text):
         return None
     scale, seconds = (float(x) for x in str(text).split(':'))
     return scale, seconds
+
+
+def end_fade_ticks(end, tail, total, own):
+    """ticks to fade at the end of a chunk (END_FADE): end = its last pause in ticks, tail = the END_PAUSE ticks used (None = off),
+    total = its time window, own = the text set that pause itself.  Wherever END_PAUSE applies, never within END_RELEASE of the last phone."""
+    if tail is None or total is not None or own:
+        return 0
+    return int(min(round(END_FADE * 100), max(0, int(end) - round(END_RELEASE * 100))))
+
+
+def fade_end(y, start, end, n):
+    """samples start .. start + len(y) of a chunk that is `end` samples long, its last n samples ramped down to zero (raised cosine);
+    applying it block by block gives the same samples as applying it once to the whole chunk"""
+    a, b = max(start, end - n), min(start + len(y), end)
+    if n <= 0 or a >= b:
+        return y
+    k = np.arange(a, b) - (end - n); y = np.array(y, copy=True)
+    y[a - start:b - start] *= (0.5 + 0.5 * np.cos(np.pi * (k + 1) / n)).astype(y.dtype)
+    return y
 
 
 def tail_weights(units, frames, seconds, after=TAIL_AFTER, ramp=TAIL_RAMP, min_pause=TAIL_PAUSE):
@@ -131,12 +170,15 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         self.tail_guidance_nan = None if tail_guidance_nan is None else tuple(float(x) for x in tail_guidance_nan)      # TAIL_GUIDANCE_NAN
+        self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
+        self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
         self.renderer_path = renderer
@@ -262,6 +304,19 @@ class Engine:
                 raise Unsupported(f'front end cannot read {text!r}: {o["error"]}')
             self.fe_cache[key] = o
         return self.fe_cache[key]
+
+    def end_ticks(self):
+        """END_PAUSE of what is being rendered (END_PAUSE_NAN for Taiwanese) in ticks; None = the planned end"""
+        end = getattr(self, 'end_pause_nan', END_PAUSE_NAN) if (getattr(self, 'nan_mode', False) or getattr(self, 'tl_tag', None)) else getattr(self, 'end_pause', END_PAUSE)
+        return None if end is None else int(round(end * 100))
+
+    def zh_text(self, text, keep=()):
+        """the text as the Mandarin front end is given it: the READ_AS characters replaced (same length, so every offset stays), except
+        inside the `keep` spans [(a, b, ...)] (Tâi-lô stretches, which are not read by that front end)"""
+        table = getattr(self, 'read_as', READ_AS)
+        if not table or not any(c in table for c in text):
+            return text
+        return ''.join(c if any(k[0] <= i < k[1] for k in keep) else table.get(c, c) for i, c in enumerate(text))
 
     def tl_units(self, reading, rate=1.0, attempt=0):
         """Tâi-lô text (tone marks or digits) -> (units, frames per run) from the Tâi-lô -> units model"""
@@ -559,9 +614,9 @@ class Engine:
         from tailo_text import parse as tl_parse
         pr = [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')]
         try:
-            f = self.frontend(text, pr)
+            f = self.frontend(self.zh_text(text, tls), pr)
         except Unsupported:
-            safe = list(text)
+            safe = list(self.zh_text(text, tls))
             for a, b, _ in tls:
                 safe[a:b] = [c if PUNCT.match(c) or c.isspace() else '的' for c in text[a:b]]
             f = self.frontend(''.join(safe), pr); f = dict(f, lm_text=f.get('lm_text', ''.join(safe)))
@@ -627,7 +682,7 @@ class Engine:
             elif tls:                                          # a Mandarin / English sentence with Tâi-lô stretches: their words are replaced by Tâi-lô phones
                 f = self.tl_splice(text, ctl, tls)
             else:
-                f = self.frontend(text, [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')])
+                f = self.frontend(self.zh_text(text), [[s['a'], s['b'], s['pron']] for s in ctl['spans'] if s.get('pron')])
             lm_text = f.get('lm_text', text)                       # forced readings: the prompt shows a character that is normally read that way
             iu = self.render_ids([{'role': 'user', 'content': lm_text}]); ids, shift = iu, 0
             assert len(iu) == f['n_tokens']
@@ -695,14 +750,16 @@ class Engine:
         if ctl.get('lead') is not None and not any(k == -1 for k, _ in pauses):
             pauses.append((-1, ctl['lead']))               # a chunk that starts at a cue: the speech begins right away
         punct = [k + 1 < n and char_of[k] != char_of[k + 1] and bool(PUNCT.search(text[char_of[k][1]:char_of[k + 1][0]])) for k in range(n)]
-        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit)
+        tail = self.end_ticks()
+        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit, tail=tail)
         if self.auto_prominence > 0 and self.has_stress and not stress.any() and not nan:
             stress = self.prominence(phones, syl_of, d)
         if nan and not self.nan_stress:                        # an emphasised stretch is only lengthened: the stress input was never trained on unit rows
             stress = np.zeros_like(stress)
         if (d.sum() + p.sum()) % 2:
             p[-1] += 1
-        info = dict(text=text, ticks=int(d.sum() + p.sum()), natural_ticks=int(dur.sum() + pause.sum()), phones=n, pauses=int((p > 0).sum()), lead_ticks=int(p[0]),
+        fade = end_fade_ticks(p[n], tail, total, any(k == n - 1 for k, _ in pauses)) * 160      # END_FADE, in samples
+        info = dict(text=text, ticks=int(d.sum() + p.sum()), natural_ticks=int(dur.sum() + pause.sum()), phones=n, pauses=int((p > 0).sum()), lead_ticks=int(p[0]), fade=fade,
                     infeasible=rep['infeasible'], forced=[w['word'] for w in f['words'] if w.get('forced')], lm_text=lm_text)
         if nan:
             info.update(language='nan-TW', aligned=F['aligned'])
@@ -831,7 +888,7 @@ class Engine:
         else:
             y = self.decode(z).cpu().numpy()
         want = info['ticks'] * 160
-        y = np.pad(y, (0, max(0, want - len(y))))[:want]
+        y = fade_end(np.pad(y, (0, max(0, want - len(y))))[:want], 0, want, info.get('fade', 0))
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
         return np.clip(y, -1, 1), info
 
@@ -881,6 +938,7 @@ class Engine:
             if upto > emitted:
                 dl = max(0, emitted - DEC_CONTEXT)
                 y = (self.decode(done[:, dl:b].float()) if b == T else self.sem.decode(done[:, dl:b].float())[0].float())[(emitted - dl) * 320:(upto - dl) * 320].cpu().numpy()
+                y = fade_end(y, (emitted - K) * 320, info['ticks'] * 160, info.get('fade', 0))     # END_FADE at the same samples as chunk_once
                 yield np.clip(y, -1, 1), (info if first else None)
                 first = False; emitted = upto
             a = b
@@ -910,11 +968,12 @@ class Engine:
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
         elif source == 'anchor':
-            tg, self.tail_guidance = self.tail_guidance, None       # the anchor only picks the voice: rendered with cfg everywhere, as before
-            try:                                                   # TAIL_GUIDANCE became the default, so a seed keeps its voice and timing
+            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN)
+            self.tail_guidance = self.end_pause = self.end_pause_nan = None      # the anchor only picks the voice: rendered with cfg everywhere and the
+            try:                                                   # planned end, as before; TAIL_GUIDANCE and END_PAUSE became defaults, so a seed keeps its voice
                 y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, rate, chunks[0]['ctl'])
             finally:
-                self.tail_guidance = tg
+                self.tail_guidance, self.end_pause, self.end_pause_nan = saved
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
         else:
             emb = None
