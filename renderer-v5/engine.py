@@ -72,14 +72,19 @@ TAIL_GUIDANCE_NAN = None                                     # TAIL_GUIDANCE for
                                                              # the tails changed the final F0 slope of 4 of 33 phrase ends (2026-12-08; Mandarin 0 of 7)
 TAIL_PAUSE, TAIL_AFTER, TAIL_RAMP = 12, 0.1, 4               # ticks (10 ms), seconds, ticks of linear ramp at both edges of a tail
 END_PAUSE = 0.3                                              # seconds: the least silence after the last phone of a chunk with natural timing.  The timing
-                                                             # model plans almost none there (training windows end arbitrarily), so the plan gives the
-                                                             # 5-tick floor of its edge clamp; the renderer puts the release of the last syllable into
-                                                             # that silence, and in 40-50 ms it does not fit: the chunk stopped while the vowel still
-                                                             # sounded (2026-12-08, 16 renders at rate 1.2: last 40 ms at -24 dB re peak, median; with
-                                                             # 0.3 s -56 dB, all 16 below -50 dB, the speech itself and CER unchanged).  Not applied when
-                                                             # the chunk has to fill a time window (duration= or a cue), nor where the text sets that pause
-                                                             # itself ('...。{0.5s}').  None = the plan as it is, as in earlier versions
-END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): not measured yet, the plan as it is
+                                                             # model plans at most 30 ticks there and often less (2026-12-08: 7-31 ticks on 12 sentences x
+                                                             # 2 seeds at rate 1.0; 4 on two lines with another voice at rate 1.2, where lock_tempo also
+                                                             # divides it by the rate).  The renderer puts the release of the last syllable into that
+                                                             # silence; when it is short, the chunk stops while the vowel still sounds (those two lines:
+                                                             # last 40 ms at -24 dB re peak, median of 16 renders; with 0.3 s -56 dB, speech and CER
+                                                             # unchanged).  Not applied when the chunk has to fill a time window (duration= or a cue), nor
+                                                             # where the text sets that pause itself ('...。{0.5s}').  None = the plan as it is, as before
+END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): off, the plan as it is
+END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: the last END_FADE of a chunk whose end END_PAUSE made fades to zero (raised cosine),
+                                                             # never closer than END_RELEASE to the last phone.  A silence longer than the one the renderer
+                                                             # planned for reads to it as a gap before more speech: it sometimes starts a sound at the very
+                                                             # end (2026-12-08: 5 of 11 lengthened ends rose 8-16 dB in their last 50 ms, the loudest to
+                                                             # -34 dB re peak).  The release is mostly below -30 dB within 50 ms of the last phone
 READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
                                                              # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
                                                              # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
@@ -109,6 +114,25 @@ def parse_tail(text):
         return None
     scale, seconds = (float(x) for x in str(text).split(':'))
     return scale, seconds
+
+
+def end_fade_ticks(end, tail, total, own):
+    """ticks to fade at the end of a chunk (END_FADE): end = its last pause in ticks, tail = the END_PAUSE ticks used (None = off),
+    total = its time window, own = the text set that pause itself.  Only where END_PAUSE made the end, never within END_RELEASE of the last phone."""
+    if tail is None or total is not None or own:
+        return 0
+    return int(min(round(END_FADE * 100), max(0, int(end) - round(END_RELEASE * 100))))
+
+
+def fade_end(y, start, end, n):
+    """samples start .. start + len(y) of a chunk that is `end` samples long, its last n samples ramped down to zero (raised cosine);
+    applying it block by block gives the same samples as applying it once to the whole chunk"""
+    a, b = max(start, end - n), min(start + len(y), end)
+    if n <= 0 or a >= b:
+        return y
+    k = np.arange(a, b) - (end - n); y = np.array(y, copy=True)
+    y[a - start:b - start] *= (0.5 + 0.5 * np.cos(np.pi * (k + 1) / n)).astype(y.dtype)
+    return y
 
 
 def tail_weights(units, frames, seconds, after=TAIL_AFTER, ramp=TAIL_RAMP, min_pause=TAIL_PAUSE):
@@ -723,15 +747,16 @@ class Engine:
         if ctl.get('lead') is not None and not any(k == -1 for k, _ in pauses):
             pauses.append((-1, ctl['lead']))               # a chunk that starts at a cue: the speech begins right away
         punct = [k + 1 < n and char_of[k] != char_of[k + 1] and bool(PUNCT.search(text[char_of[k][1]:char_of[k + 1][0]])) for k in range(n)]
-        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit,
-                                       tail=self.end_ticks())
+        tail = self.end_ticks()
+        d, p, stress, rep = plan_chunk(phones, char_of, dur[1:], pause, [self.elasticity.get(x, 1.0) for x in phones], spans, pauses, punct, total, fit, tail=tail)
         if self.auto_prominence > 0 and self.has_stress and not stress.any() and not nan:
             stress = self.prominence(phones, syl_of, d)
         if nan and not self.nan_stress:                        # an emphasised stretch is only lengthened: the stress input was never trained on unit rows
             stress = np.zeros_like(stress)
         if (d.sum() + p.sum()) % 2:
             p[-1] += 1
-        info = dict(text=text, ticks=int(d.sum() + p.sum()), natural_ticks=int(dur.sum() + pause.sum()), phones=n, pauses=int((p > 0).sum()), lead_ticks=int(p[0]),
+        fade = end_fade_ticks(p[n], tail, total, any(k == n - 1 for k, _ in pauses)) * 160      # END_FADE, in samples
+        info = dict(text=text, ticks=int(d.sum() + p.sum()), natural_ticks=int(dur.sum() + pause.sum()), phones=n, pauses=int((p > 0).sum()), lead_ticks=int(p[0]), fade=fade,
                     infeasible=rep['infeasible'], forced=[w['word'] for w in f['words'] if w.get('forced')], lm_text=lm_text)
         if nan:
             info.update(language='nan-TW', aligned=F['aligned'])
@@ -860,7 +885,7 @@ class Engine:
         else:
             y = self.decode(z).cpu().numpy()
         want = info['ticks'] * 160
-        y = np.pad(y, (0, max(0, want - len(y))))[:want]
+        y = fade_end(np.pad(y, (0, max(0, want - len(y))))[:want], 0, want, info.get('fade', 0))
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
         return np.clip(y, -1, 1), info
 
@@ -910,6 +935,7 @@ class Engine:
             if upto > emitted:
                 dl = max(0, emitted - DEC_CONTEXT)
                 y = (self.decode(done[:, dl:b].float()) if b == T else self.sem.decode(done[:, dl:b].float())[0].float())[(emitted - dl) * 320:(upto - dl) * 320].cpu().numpy()
+                y = fade_end(y, (emitted - K) * 320, info['ticks'] * 160, info.get('fade', 0))     # END_FADE at the same samples as chunk_once
                 yield np.clip(y, -1, 1), (info if first else None)
                 first = False; emitted = upto
             a = b

@@ -19,8 +19,9 @@ can be combined (`[行]{hang2 重}`) and spans can be nested.
 Durations are planned in 10 ms steps and rendered in 20 ms frames: cue starts are exact, span lengths exact to 10 ms,
 and `duration=` makes the whole output exactly that long.
 
-A chunk ends with at least 0.3 s of silence, so that its last syllable can fade out (`end_pause` in
-[inference.md](inference.md)). A pause written at the very end (`…。{0.5s}`) sets that silence instead.
+A chunk ends with at least 0.3 s of silence, so that its last syllable can fade out; the last 0.1 s of it fades to zero
+(`end_pause` in [inference.md](inference.md)). A pause written at the very end (`…。{0.5s}`) sets that silence instead,
+as written.
 
 The Mandarin front end reads 唸 as 念 (niàn, the Taiwan reading; its dictionary only has diàn). A reading in the markup
 still wins: `[唸]{dian4}`. `Engine(read_as={})` turns this off.
