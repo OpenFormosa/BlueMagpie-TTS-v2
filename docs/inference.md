@@ -48,8 +48,9 @@ puts the release of the last syllable into the silence that follows it. At rate 
 there and often less (0.06 to 0.31 s on 12 test sentences with 2 seeds each); a faster `rate` shortens it further. When
 the silence is short, the chunk stops while the last vowel still sounds. On two lines whose planned end was 40 and 50 ms
 (another voice, rate 1.2), the loudest point of the last 40 ms went from −23 dB to −58 dB relative to the peak (median
-of 16 renders); among the 12 sentences, the one end that was cut went from −38 dB to −62 dB. The character error rate
-did not go up.
+of 16 renders); among the 12 sentences, the one end that was cut went from −38 dB to −62 dB. On the 12 sentences the
+character error rate stayed at 1.79%. In 1 of the 16 renders of the two lines, the speech recognizer heard an extra short
+syllable at the end.
 
 The last 0.1 s of that silence fades to zero. A silence longer than the one the renderer planned sometimes makes it
 start a new sound at the very end (in 5 of 11 lengthened ends, up to −34 dB); the fade removes it and never comes closer

@@ -76,8 +76,9 @@ END_PAUSE = 0.3                                              # seconds: the leas
                                                              # 2 seeds at rate 1.0; 4-5 on two lines with another voice at rate 1.2, where lock_tempo also
                                                              # divides it by the rate).  The renderer puts the release of the last syllable into that
                                                              # silence; when it is short, the chunk stops while the vowel still sounds (those two lines:
-                                                             # last 40 ms at -23 dB re peak, median of 16 renders; with 0.3 s and END_FADE -58 dB, CER not
-                                                             # higher).  Not applied when the chunk has to fill a time window (duration= or a cue), nor
+                                                             # last 40 ms at -23 dB re peak, median of 16 renders; with 0.3 s and END_FADE -58 dB, and 1
+                                                             # of the 16 got an extra short syllable at the end; the 12 sentences: CER the same, 1.79%).
+                                                             # Not applied when the chunk has to fill a time window (duration= or a cue), nor
                                                              # where the text sets that pause itself ('...。{0.5s}').  None = the plan as it is, as before
 END_PAUSE_NAN = None                                         # END_PAUSE for Taiwanese ([台語] text): off, the plan as it is
 END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: wherever END_PAUSE applies, the last END_FADE of the chunk fades to zero (raised
