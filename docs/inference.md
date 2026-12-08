@@ -25,9 +25,20 @@ and `info['description']` the description the model was given ([taiwanese.md](ta
 | `rate` | global speed factor (> 1 faster) |
 | `duration` | exact length of the whole output in seconds |
 | `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
+| `cfg` | guidance of the flow. A number is used at every step. A schedule over the 8 steps is also accepted: `'linear:2.5:1.1'` (2.5 at the first step, 1.1 at the last) or `'interval:2.5:0.25:0.75'` (2.5 on the steps with 0.25 ≤ t < 0.75, none elsewhere) |
 
 Long text is cut at sentence punctuation into chunks of at most 60 characters (`max_chars`); every chunk is rendered with
 the same voice.
+
+`Engine(tail_guidance=(1.0, 0.2))` uses guidance 1.0 instead of `cfg` on the phrase tails: the last 0.2 s of speech
+before every pause of at least 120 ms and before the end of a chunk, plus the first 0.1 s of that pause (40 ms ramps
+at both edges). The rest of the speech keeps `cfg`. It is experimental and off by default (`None`). At `cfg` 2.5 the
+tails are more periodic than read speech, which can sound buzzy (issue #8). On our test sentences this option moved
+the spectral flatness of the last 300 ms from 0.11 to 0.13 (read speech: about 0.17 to 0.19), with the character
+error rate, DNSMOS and voice similarity unchanged within noise.
+
+A `cfg` schedule or `tail_guidance` uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype`
+does not apply to it.
 
 ### Streaming
 
@@ -62,7 +73,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 
