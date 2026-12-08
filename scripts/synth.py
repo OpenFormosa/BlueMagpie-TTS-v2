@@ -23,19 +23,22 @@ def main():
     ap.add_argument('--reference', help='3-10 s of clean speech of the voice to clone'); ap.add_argument('--description', help='voice / style described in words (system prompt of the LM)')
     ap.add_argument('--voice', help='.npy speaker embedding saved with --save-voice'); ap.add_argument('--save-voice', help='write the speaker embedding used to this .npy file')
     ap.add_argument('--no-reference', default='anchor', choices=['anchor', 'prior', 'none'], help='voice without reference / saved voice (docs/inference.md)')
-    ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', type=float, default=2.5)
+    ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', default=None, help='guidance: a number, linear:START:END or interval:SCALE:LO:HI (default: the engine default)')
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
+    ap.add_argument('--lead-in', type=float, default=None, help='seconds of silence rendered before each chunk and cut off again (default: the engine default)')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     a = ap.parse_args()
     if not a.text and not a.file:
         ap.error('give a text or --file')
+    import engine as E
     from engine import Engine
-    t0 = time.time(); eng = Engine(device=a.device); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
+    cfg = E.CFG if a.cfg is None else E.parse_guidance(a.cfg)
+    t0 = time.time(); eng = Engine(device=a.device, **({} if a.lead_in is None else dict(lead_in=a.lead_in))); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)
     voice = np.load(a.voice) if a.voice else None
     jobs = [(a.text, Path(a.out))] if a.text else [(l.strip(), Path(a.outdir) / f'{k:04d}.wav') for k, l in enumerate(open(a.file, encoding='utf-8')) if l.strip()]
     for text, out in jobs:
         out.parent.mkdir(parents=True, exist_ok=True); t = time.time()
-        kw = dict(description=a.description, reference=a.reference, seed=a.seed, steps=a.steps, cfg=a.cfg, rate=a.rate, no_reference=a.no_reference, voice=voice, duration=a.duration)
+        kw = dict(description=a.description, reference=a.reference, seed=a.seed, steps=a.steps, cfg=cfg, rate=a.rate, no_reference=a.no_reference, voice=voice, duration=a.duration)
         if a.stream:
             blocks = []
             for b in eng.synth_stream(text, **dict(kw, no_reference='prior' if kw['no_reference'] == 'anchor' else kw['no_reference'])):

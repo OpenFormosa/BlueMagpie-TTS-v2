@@ -39,6 +39,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent / 'renderer-v4'))
 from model_v4 import V2_INIT, build_system_v4, conditions_v2, load_semvae, sample  # noqa: E402
+from model_v2 import guidance_at, parse_guidance  # noqa: E402,F401
 from common import G, RELEASE  # noqa: E402
 from spk import CamPlus  # noqa: E402
 from timing import SIL, sequence  # noqa: E402
@@ -59,6 +60,12 @@ T2U = None                                   # the earlier unit path of Taiwanes
 STEPS = 8                                                    # Euler steps of the flow.  One listener, 2026-11-17: without a recording condition 4 steps beat 16 (ab7, 9 of 11: more
                                                              # steps bring the flaws of the training audio with the detail); with the clean condition 16 beat 4 (ab9 5 / 1 / 2,
                                                              # ab10 2 / 4 / 0), 8 = 16 (1 / 5 / 1) and 32 adds nothing (1 / 5 / 0)
+CFG = 2.5                                                    # guidance of the flow: a number, or a schedule over the Euler steps
+                                                             # (model_v2.guidance_at: 'linear:2.5:1.1', 'interval:2.5:0.25:0.75')
+LEAD_IN = 0.0                                                # seconds of silence rendered before the first phone of a chunk that starts from
+                                                             # nothing (no prefix) and cut off again after decoding, so the timing is unchanged.
+                                                             # The flow and the decoder are causal and start from zero padding; a
+                                                             # sentence-initial aspirated stop can lose its aspiration (issue #7)
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -94,10 +101,11 @@ def load_renderer(path):
 
 
 class Engine:
-    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8):
+    def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, lead_in=LEAD_IN):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
+        self.lead_in = float(lead_in or 0.0)      # LEAD_IN
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
         ck = load_renderer(renderer)
         self.renderer_path = renderer
@@ -667,8 +675,12 @@ class Engine:
         if plan_only:
             return info, None, None, None
         units, tk, uc = [], [], []                              # uc: the character each unit belongs to (-1 = silence)
-        if p[0]:
-            units.append((SIL, int(p[0]), 0)); tk.append(f['prefix_token'] + shift); uc.append(-1)
+        pad = 0
+        if prefix is None and self.lead_in > 0:                # LEAD_IN: silence in front that is rendered and cut off again (even: 20 ms frames)
+            pad = max(0, int(round(self.lead_in * 100)) - int(p[0])); pad += pad % 2
+        info['lead_pad'] = pad
+        if p[0] + pad:
+            units.append((SIL, int(p[0]) + pad, 0)); tk.append(f['prefix_token'] + shift); uc.append(-1)
         for k in range(n):
             units.append((phones[k], int(d[k]), int(stress[k]) if self.has_stress else 0)); tk.append(int(token[k])); uc.append(char_of[k][0])
             if p[k + 1]:
@@ -684,6 +696,10 @@ class Engine:
             from model_v6 import with_rec
             cond = with_rec(cond, *self.rec)
         info['units'] = [(u[0], u[1], u[2], c) for u, c in zip(units, uc)]; info['skip'] = 0
+        if pad:                                                 # the units describe the output, which starts after the cut
+            u0 = info['units'][0]; info['units'][0] = (u0[0], u0[1] - pad, u0[2], u0[3])
+            if info['units'][0][1] == 0:
+                info['units'].pop(0)
         if prefix is not None and self.has_known and prefix['latent'].shape[1] >= 2:
             lat = prefix['latent']; K = lat.shape[1] - lat.shape[1] % 2; lat = lat[:, -K:].to(cond.hard.dtype); T = cond.hard.shape[1]
             front = lambda x, p=None: torch.cat([x.new_zeros(1, K, x.shape[-1]) if p is None else p[:, -K:].to(x.dtype), x], 1)
@@ -695,7 +711,7 @@ class Engine:
         return info, rb, cond, un
 
     @torch.inference_mode()
-    def chunk(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=2.5, rate=1.0, ctl=None, total=None, fit='fill', plan_only=False, prefix=None):
+    def chunk(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', plan_only=False, prefix=None):
         """chunk_once, or for Taiwanese with nan_verify = N: generate, let Breeze-ASR-26 listen, retry with another sampled reading (same timing
         plan) until one is within 0.1 character error rate of the text or N are made; the nearest is returned (info: heard, cer, tried)."""
         tls = [sp['tl'] for sp in sorted((ctl or {}).get('spans', []), key=lambda sp: sp['a']) if sp.get('tl')]
@@ -745,14 +761,14 @@ class Engine:
         flow = self.system.flow; b, frames = valid.shape
         z = self.noise * torch.randn((b, frames, flow.latent_dim), device=cond.hard.device, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
         for k in range(steps):
-            t = z.new_full((b,), k / steps); v = flow(z, t, cond, valid)
-            if guidance != 1.0:
-                u = flow(z, t, uncond, valid); v = u + guidance * (v - u)
+            t = z.new_full((b,), k / steps); v = flow(z, t, cond, valid); g = guidance_at(guidance, k, steps)
+            if g != 1.0:
+                u = flow(z, t, uncond, valid); v = u + g * (v - u)
             z = (z + v / steps) * valid[..., None]
         return z
 
     @torch.inference_mode()
-    def chunk_once(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=2.5, rate=1.0, ctl=None, total=None, fit='fill', plan_only=False, prefix=None):
+    def chunk_once(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', plan_only=False, prefix=None):
         """one chunk.  ctl = dict(spans=[dict(a, b, dur, rate, emph, pron)], pauses=[(position, seconds)]) in chunk coordinates;
         total = ticks (10 ms, even) the chunk has to take; prefix = latent to continue from (see _prepare).
         -> (waveform, info); info['latent'] = the generated latent [1,T,32]; plan_only: (None, info) without rendering"""
@@ -766,7 +782,7 @@ class Engine:
             z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
             y = self.decode(torch.cat([ctxt, z], 1))[ctxt.shape[1] * 320:].cpu().numpy()
         else:
-            y = self.decode(z).cpu().numpy()
+            y = self.decode(z).cpu().numpy()[info['lead_pad'] * 160:]
         want = info['ticks'] * 160
         y = np.pad(y, (0, max(0, want - len(y))))[:want]
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
@@ -781,7 +797,7 @@ class Engine:
         return dict(latent=self.sem.encode(torch.from_numpy(np.ascontiguousarray(y))[None].to(self.dev)).float())
 
     @torch.inference_mode()
-    def chunk_stream(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=2.5, rate=1.0, ctl=None, total=None, fit='fill', block=10, first_block=None, prefix=None):
+    def chunk_stream(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', block=10, first_block=None, prefix=None):
         """Generator over audio blocks of one chunk, same audio as chunk() (up to float rounding) but produced incrementally.
 
         The flow is causal with a finite receptive field R (and pairs frames 2i, 2i+1), so the Euler trajectory of a new block of
@@ -797,20 +813,21 @@ class Engine:
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
             for k in range(steps):
-                t = zk.new_full((1,), k / steps); v = flow(zk, t, c, None)
-                if cfg != 1.0:
-                    vu = flow(zk, t, u, None); v = vu + cfg * (v - vu)
+                t = zk.new_full((1,), k / steps); v = flow(zk, t, c, None); g = guidance_at(cfg, k, steps)
+                if g != 1.0:
+                    vu = flow(zk, t, u, None); v = vu + g * (v - vu)
                 cache[k] = zk[:, -R:]; zk = zk + v / steps
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
+        lead = info['lead_pad'] // 2; emitted += lead              # LEAD_IN frames: decoder context only
         while a < T:
-            n = (first_block or block) if a == K else block
+            n = (first_block or block) + lead if a == K else block
             b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2
             c, u = cond.slice(left, b), un.slice(left, b); zk = z0[:, a:b]
             for k in range(steps):
                 x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
-                v = flow(x, t, c, None)
-                if cfg != 1.0:
-                    vu = flow(x, t, u, None); v = vu + cfg * (v - vu)
+                v = flow(x, t, c, None); g = guidance_at(cfg, k, steps)
+                if g != 1.0:
+                    vu = flow(x, t, u, None); v = vu + g * (v - vu)
                 cache[k] = torch.cat([cache[k], zk], 1)[:, -R:]
                 zk = zk + v[:, a - left:] / steps
             done = torch.cat([done, zk], 1); upto = b if b == T else b - DEC_LOOKAHEAD
@@ -887,7 +904,7 @@ class Engine:
         s = segs[c['seg']]; gap = c['first'] and s['start'] is not None and int(round(s['start'] * 16000)) > cursor
         return prev if continuity and prev is not None and not gap else None
 
-    def synth(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=2.5, rate=1.0, max_chars=60, no_reference='anchor', voice=None,
+    def synth(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, max_chars=60, no_reference='anchor', voice=None,
               duration=None, fit='auto', continuity=False, prompt=False, embedding=True, tempo=None):
         """embedding=False: the reference is used as acoustic prompt only (no speaker embedding; evaluation of the prompt alone).
         continuity: every chunk continues acoustically from the end of the previous one (needs a renderer trained for it, v4d);
@@ -939,7 +956,7 @@ class Engine:
                          segments=[dict(start=s['start'], window=s['window'], natural=s['natural']) for s in segs],
                          overflow_seconds=max(0.0, (cursor - int(round(duration * 16000))) / 16000) if duration is not None else 0.0)
 
-    def synth_stream(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=2.5, rate=1.0, max_chars=60, no_reference='prior', voice=None,
+    def synth_stream(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, max_chars=60, no_reference='prior', voice=None,
                      duration=None, fit='auto', block=10, continuity=False, prompt=False, tempo=None):
         """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise).
         Silence between cues is yielded as it becomes due.  The default voice without a reference is the voice prior, because

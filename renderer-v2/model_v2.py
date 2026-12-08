@@ -10,6 +10,7 @@ sequence block receives through its own zero-initialised projection, so at initi
 warm-start renderer (step-112968 EMA).  No file under src/ is modified."""
 from __future__ import annotations
 import json
+import numbers
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -160,18 +161,55 @@ def conditions_v2(system, batch):
                             style=batch.get('style'), style_mask=batch.get('style_mask'))
 
 
+def parse_guidance(text):
+    """'2.5' -> 2.5;  'linear:2.5:1.1' -> ('linear', 2.5, 1.1);  'interval:2.5:0.25:0.75' -> ('interval', 2.5, 0.25, 0.75)"""
+    kind, *rest = str(text).strip().split(':')
+    if not rest:
+        return float(kind)
+    want = {'linear': 2, 'interval': 3}.get(kind)
+    if want is None or len(rest) != want:
+        raise ValueError(f'guidance {text!r}: a number, linear:START:END or interval:SCALE:LO:HI')
+    return (kind, *map(float, rest))
+
+
+def guidance_at(guidance, k, steps):
+    """Guidance scale of Euler step k of `steps` (the step starts at t = k / steps; t = 0 is the noise, t = 1 the data).
+
+    guidance: a number                 the same at every step (the release default, 2.5);
+              ('linear', a, b)         a at the first step, b at the last, linear in between (time-dependent guidance);
+              ('interval', s, lo, hi)  s on the steps with lo <= t < hi, 1 elsewhere (guidance in a limited interval,
+                                       Kynkaanniemi et al. 2024); a step at 1 skips the unconditional pass;
+              a list of `steps` numbers, one per step;  or the same as text (parse_guidance)."""
+    if isinstance(guidance, str):
+        guidance = parse_guidance(guidance)
+    if isinstance(guidance, numbers.Real):
+        return float(guidance)
+    kind = guidance[0]
+    if kind == 'linear':
+        a, b = float(guidance[1]), float(guidance[2])
+        return a if steps < 2 else a + (b - a) * k / (steps - 1)
+    if kind == 'interval':
+        s, lo, hi = (float(x) for x in guidance[1:4])
+        return s if lo <= k / steps < hi else 1.0
+    if len(guidance) != steps:
+        raise ValueError(f'{len(guidance)} guidance values for {steps} steps')
+    return float(guidance[k])
+
+
 @torch.no_grad()
 def sample(flow, cond, valid_mask, steps=4, guidance=1.0, uncond=None, generator=None):
     """Euler ODE sampler.  guidance != 1: v = v(uncond) + guidance * (v(cond) - v(uncond)); `uncond` is normally the same
-    text without description and without speaker (its context from the description-free prompt)."""
+    text without description and without speaker (its context from the description-free prompt).  `guidance` may also be a
+    schedule over the steps (guidance_at)."""
     b, frames = valid_mask.shape
     z = torch.randn((b, frames, flow.latent_dim), device=cond.hard.device, dtype=cond.hard.dtype, generator=generator)
     z = z * valid_mask[..., None]
     for k in range(steps):
         t = z.new_full((b,), k / steps)
         v = flow(z, t, cond, valid_mask)
-        if guidance != 1.0:
+        g = guidance_at(guidance, k, steps)
+        if g != 1.0:
             u = flow(z, t, uncond, valid_mask)
-            v = u + guidance * (v - u)
+            v = u + g * (v - u)
         z = (z + v / steps) * valid_mask[..., None]
     return z

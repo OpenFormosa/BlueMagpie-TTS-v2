@@ -25,9 +25,15 @@ and `info['description']` the description the model was given ([taiwanese.md](ta
 | `rate` | global speed factor (> 1 faster) |
 | `duration` | exact length of the whole output in seconds |
 | `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
+| `cfg` | guidance of the flow. A number is used at every step. A schedule over the 8 steps is also accepted: `'linear:2.5:1.1'` (2.5 at the first step, 1.1 at the last) or `'interval:2.5:0.25:0.75'` (2.5 on the steps with 0.25 ≤ t < 0.75, none elsewhere; a step without guidance is faster) |
 
 Long text is cut at sentence punctuation into chunks of at most 60 characters (`max_chars`); every chunk is rendered with
 the same voice.
+
+`Engine(lead_in=0.12)` renders 120 ms of silence before the first sound of every chunk that starts from nothing, then
+cuts it off again, so the timing of the output does not change. The flow and the decoder are causal and start from
+zero padding; the extra silence gives them a start more like the one they were trained on, which can help a
+sentence-initial aspirated consonant (提醒您) keep its aspiration (issue #7).
 
 ### Streaming
 
@@ -62,7 +68,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--lead-in 0.12] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 
