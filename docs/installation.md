@@ -3,8 +3,6 @@
 The system needs three things: this code, the **weight bundle** (`OpenFormosa/BlueMagpie-TTS-v2`, 2.6 GB) and the frozen
 **text encoder** (`OpenFormosa/barbet-1b-structured-sft`, 2.3 GB, Apache-2.0), plus one Python environment.
 
-For an isolated CPU setup that does not use the host Python, see [Run locally in a container](container.md).
-
 ## 1. Python environment
 
 Python 3.10–3.12 (the release was tested on 3.12). Install PyTorch for your machine first (https://pytorch.org), then

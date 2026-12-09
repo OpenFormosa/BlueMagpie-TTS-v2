@@ -48,8 +48,6 @@ The Taiwan blue magpie is one of the animals that represent Taiwan, known for it
 
 ## Installation
 
-For OrbStack or Podman, see the [local CPU container guide](docs/container.md).
-
 | Item | Requirement |
 | --- | --- |
 | Python | 3.10 to 3.12 |
