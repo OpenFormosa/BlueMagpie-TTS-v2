@@ -35,5 +35,7 @@ RUN micromamba install --yes --name base --override-channels --channel conda-for
 RUN python -c 'import spacy_pkuseg; assert spacy_pkuseg.pkuseg(postag=True).cut("今天天氣很好。")'
 
 COPY --chown=$MAMBA_USER:$MAMBA_USER . .
+# Check that the full inference code was copied without requiring model weights.
+RUN python -c 'import sys; sys.path.insert(0, "/app/renderer-v5"); from engine import Engine'
 ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "python", "/app/containers/entrypoint.py"]
 CMD ["--help"]

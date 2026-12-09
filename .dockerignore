@@ -19,4 +19,7 @@
 !renderer-v5/mfa_lite/*.py
 !renderer-v6/*.py
 !renderer-v6/mfa_py.sh
-!src/barbet_speech/**/*.py
+# Explicit package paths work with both Docker and Podman.
+!src/barbet_speech/*.py
+!src/barbet_speech/models/*.py
+!src/barbet_speech/training/*.py
