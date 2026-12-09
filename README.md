@@ -48,6 +48,8 @@ BlueMagpie-TTS V2 把讀音與口音交給文字端決定，聲學模型只負�
 
 ## 安裝
 
+若要使用 OrbStack 或 Podman，請參考[本機 CPU 容器指南](docs/container.md)。
+
 | 項目 | 需求 |
 | --- | --- |
 | Python | 3.10 到 3.12 |
