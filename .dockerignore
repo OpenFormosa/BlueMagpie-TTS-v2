@@ -1,7 +1,7 @@
 # Include only runtime sources. Host assets, generated tables, virtual environments,
 # recordings, Git metadata, and credential files are never part of the build context.
 **
-!Containerfile
+!Dockerfile
 !requirements.txt
 !LICENSE
 !NOTICE.md

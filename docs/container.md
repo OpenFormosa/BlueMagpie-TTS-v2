@@ -14,10 +14,10 @@ ctr() { docker --context orbstack "$@"; }
 # ctr() { podman "$@"; }
 ```
 
-OrbStack supplies the Docker engine for the first command. Podman uses its own engine; on macOS, run `podman machine start` before using the second command (initialize a machine with `podman machine init` only if you don't have one). The same `Containerfile` is used for both. On Apple Silicon, use the native Linux ARM64 build rather than forcing AMD64 emulation.
+OrbStack supplies the Docker engine for the first command. Podman uses its own engine; on macOS, run `podman machine start` before using the second command (initialize a machine with `podman machine init` only if you don't have one). The same `Dockerfile` is used for both. On Apple Silicon, use the native Linux ARM64 build rather than forcing AMD64 emulation.
 
 ```sh
-ctr build -f Containerfile -t bluemagpie-tts-v2:local .
+ctr build -t bluemagpie-tts-v2:local .
 ctr run --rm bluemagpie-tts-v2:local --help
 ```
 
@@ -41,7 +41,7 @@ ctr run --rm \
   bluemagpie-tts-v2:local download-assets
 ```
 
-`download-assets` uses the repository's normal download script, including its pinned Barbet revision. Do not put a token in the Containerfile or pass one as a build argument.
+`download-assets` uses the repository's normal download script, including its pinned Barbet revision. Do not put a token in the Dockerfile or pass one as a build argument.
 
 ## Synthesize offline
 
