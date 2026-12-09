@@ -4,17 +4,15 @@ The CPU image bundles Linux CPython 3.12, Pynini and the release's main Python d
 
 ## Choose a container engine
 
-From the BlueMagpie-TTS-v2 checkout, choose one of these shell functions:
+Start your container engine. From the BlueMagpie-TTS-v2 checkout, choose one of these shell functions:
 
-```sh
-# macOS with OrbStack running:
-ctr() { docker --context orbstack "$@"; }
+| Engine | Shell command |
+| --- | --- |
+| Docker (current context) | `ctr() { docker "$@"; }` |
+| Podman | `ctr() { podman "$@"; }` |
+| OrbStack (macOS) | `ctr() { docker --context orbstack "$@"; }` |
 
-# Alternatively, with Podman running:
-# ctr() { podman "$@"; }
-```
-
-OrbStack supplies the Docker engine for the first command. Podman uses its own engine; on macOS, run `podman machine start` before using the second command (initialize a machine with `podman machine init` only if you don't have one). The same `Dockerfile` is used for both. On Apple Silicon, use the native Linux ARM64 build rather than forcing AMD64 emulation.
+On macOS, Podman uses its own VM, not OrbStack. Run `podman machine start` if the VM is stopped (first run `podman machine init` if you do not have one). All three commands use the same `Dockerfile`. On Apple Silicon, use the native Linux ARM64 build rather than forcing AMD64 emulation.
 
 ```sh
 ctr build -t bluemagpie-tts-v2:local .
@@ -52,6 +50,8 @@ ctr run --rm \
 ## Synthesize offline
 
 Mount weights read-only and mount a writable output directory. There is no need to mount the login volume for inference. Table links are created in the container's copy of the code, not in your checkout.
+
+On native Linux, the container runs as a non-root user. If a bind mount gives a permission error, check the image user with `ctr run --rm --entrypoint id bluemagpie-tts-v2:local`. Configure host permissions or your container engine's user mapping so that user can read `/assets` and write to `/out`. The download step also needs write access to `/assets`.
 
 ```sh
 DATA_DIR="${BLUEMAGPIE_DATA_DIR:-$HOME/.local/share/openformosa/bluemagpie-tts-v2}"

@@ -28,6 +28,31 @@ The Taiwan blue magpie is one of the animals that represent Taiwan, known for it
 
 ## Quick start
 
+### Local container (Docker, Podman, or OrbStack)
+
+The CPU image includes Python 3.12 and the inference dependencies, so you do not need a Python environment on the host. Start your container engine, then choose one line to run from the repository root:
+
+| Engine | Shell command |
+| --- | --- |
+| Docker | `ctr() { docker "$@"; }` |
+| Podman | `ctr() { podman "$@"; }` |
+| OrbStack (macOS) | `ctr() { docker --context orbstack "$@"; }` |
+
+Follow the [container guide](docs/container.md#prepare-the-model-files) to download the weights, or place your existing `BlueMagpie-TTS-v2/` and `barbet-1b-structured-sft/` directories under `$DATA_DIR/assets/` as defined below. Build the image and synthesize offline (skip the build if you already built it while following the guide):
+
+```sh
+ctr build -t bluemagpie-tts-v2:local .
+DATA_DIR="${BLUEMAGPIE_DATA_DIR:-$HOME/.local/share/openformosa/bluemagpie-tts-v2}"
+mkdir -p "$DATA_DIR/out"
+ctr run --rm --network none \
+  -v "$DATA_DIR/assets:/assets:ro" -v "$DATA_DIR/out:/out" \
+  bluemagpie-tts-v2:local '出門的時候記得順便把垃圾拿去丟。' -o /out/hello.wav
+```
+
+The WAV is saved to `$DATA_DIR/out/hello.wav` on the host. On macOS, start the Podman machine first if using Podman; see the [container guide](docs/container.md) for setup.
+
+### Native Python environment
+
 1. Create a Python environment and install the packages. Request access on the [model page](https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2) (approved automatically), then log in to Hugging Face:
 
    ```bash
@@ -138,7 +163,7 @@ The test sentences and the scoring method are in [eval/](eval/). Training data i
 
 Tutorials are currently in Traditional Chinese.
 
-- [Installation](docs/tutorials/01-install.md)
+- [Installation](docs/tutorials/01-install.md) · [Container guide (Docker, Podman, OrbStack)](docs/container.md)
 - [First sentence](docs/tutorials/02-first-sentence.md)
 - [Precise control](docs/tutorials/03-control.md)
 - [Voices and consent](docs/tutorials/04-voices.md)

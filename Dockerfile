@@ -1,4 +1,4 @@
-FROM mambaorg/micromamba:2.10.0@sha256:e1476182cd40eb1f7c0cfae4adec9bfd78f3d7f05c61368306abfdc8939c1198
+FROM docker.io/mambaorg/micromamba:2.10.0@sha256:e1476182cd40eb1f7c0cfae4adec9bfd78f3d7f05c61368306abfdc8939c1198
 
 ENV PATH="${MAMBA_ROOT_PREFIX}/bin:${PATH}" \
     AF_FRONTEND_PYTHON="${MAMBA_ROOT_PREFIX}/bin/python" \
