@@ -28,6 +28,31 @@ BlueMagpie-TTS V2 把讀音與口音交給文字端決定，聲學模型只負�
 
 ## 快速開始
 
+### 在本機使用容器（Docker、Podman 或 OrbStack）
+
+容器內已備妥 Python 3.12 與推論套件，不必在主機上建立 Python 環境。先啟動容器引擎，再從儲存庫根目錄依你的環境選一行執行：
+
+| 容器引擎 | 指令 |
+| --- | --- |
+| Docker | `ctr() { docker "$@"; }` |
+| Podman | `ctr() { podman "$@"; }` |
+| OrbStack（macOS） | `ctr() { docker --context orbstack "$@"; }` |
+
+依照 [容器指南](docs/container.md#prepare-the-model-files) 下載權重，或把既有的 `BlueMagpie-TTS-v2/` 與 `barbet-1b-structured-sft/` 放到下方的 `$DATA_DIR/assets/`。接著建置映像並離線合成（若已按指南建置，可略過建置指令）：
+
+```sh
+ctr build -t bluemagpie-tts-v2:local .
+DATA_DIR="${BLUEMAGPIE_DATA_DIR:-$HOME/.local/share/openformosa/bluemagpie-tts-v2}"
+mkdir -p "$DATA_DIR/out"
+ctr run --rm --network none \
+  -v "$DATA_DIR/assets:/assets:ro" -v "$DATA_DIR/out:/out" \
+  bluemagpie-tts-v2:local '出門的時候記得順便把垃圾拿去丟。' -o /out/hello.wav
+```
+
+音檔會寫到主機的 `$DATA_DIR/out/hello.wav`。在 macOS 上使用 Podman 時，須先啟動 Podman machine；詳細設定見 [容器指南](docs/container.md)。
+
+### 原生 Python 環境
+
 1. 建立 Python 環境並安裝套件。到 [模型頁](https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2) 申請下載（自動核准）後，登入 Hugging Face：
 
    ```bash
@@ -136,7 +161,7 @@ y, info = eng.synth("大家好。", no_reference="prior", seed=3)
 
 ## 文件
 
-- [安裝](docs/tutorials/01-install.md)
+- [安裝](docs/tutorials/01-install.md) · [容器指南（Docker、Podman、OrbStack）](docs/container.md)
 - [第一句話](docs/tutorials/02-first-sentence.md)
 - [精確控制](docs/tutorials/03-control.md)
 - [聲音與授權](docs/tutorials/04-voices.md)

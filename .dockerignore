@@ -1,0 +1,25 @@
+# Include only runtime sources. Host assets, generated tables, virtual environments,
+# recordings, Git metadata, and credential files are never part of the build context.
+**
+!Dockerfile
+!requirements.txt
+!LICENSE
+!NOTICE.md
+!containers/constraints.txt
+!containers/entrypoint.py
+!scripts/*.py
+!release/*.py
+!decoder/*.py
+!reading/*.py
+!nan/*.py
+!renderer-v2/*.py
+!renderer-v4/*.py
+!renderer-v5/*.py
+!renderer-v5/mfa_py.sh
+!renderer-v5/mfa_lite/*.py
+!renderer-v6/*.py
+!renderer-v6/mfa_py.sh
+# Explicit package paths work with both Docker and Podman.
+!src/barbet_speech/*.py
+!src/barbet_speech/models/*.py
+!src/barbet_speech/training/*.py
