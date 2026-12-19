@@ -29,6 +29,7 @@ def main():
     ap.add_argument('--end-pause', default=None, help='SECONDS, the least silence after the last word of each chunk (default: the engine default, 0.3); off = the planned end')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
+    ap.add_argument('--mlx', action='store_true', help='Apple silicon: run the flow and the text encoder with MLX (use with --device mps; docs/inference.md)')
     a = ap.parse_args()
     if not a.text and not a.file:
         ap.error('give a text or --file')
@@ -36,7 +37,7 @@ def main():
     import engine as E
     from engine import Engine
     cfg = E.CFG if a.cfg is None else E.parse_guidance(a.cfg)
-    opt = dict(flow_dtype=getattr(torch, a.flow_dtype))
+    opt = dict(flow_dtype=getattr(torch, a.flow_dtype), mlx=a.mlx)
     if a.tail_guidance is not None:
         opt['tail_guidance'] = E.parse_tail(a.tail_guidance)
     if a.end_pause is not None:
