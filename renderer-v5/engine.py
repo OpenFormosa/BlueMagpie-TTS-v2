@@ -91,6 +91,13 @@ END_FADE, END_RELEASE = 0.1, 0.2                             # seconds: wherever
 READ_AS = {'唸': '念'}                                       # characters the Mandarin front end reads wrongly, shown to it (and to the LM) as another
                                                              # character of the same length: its dictionary has 唸 only as diàn, Taiwan Mandarin says
                                                              # niàn (唸書, 唸出來).  A reading given in the markup still wins ([唸]{dian4})
+EN_STRESS = 'timing'                                         # where the primary stress of English words (english_stress, the 'en_AA1' symbols) goes: 'timing' = the
+                                                             # timing model only, the renderer gets the unstressed symbol; 'both' = timing model and renderer (before
+                                                             # 2026-12-20).  With the stressed symbol the renderer raised the pitch of stressed English vowels far
+                                                             # above the voice (Hotline: 366 Hz on a voice at about 220 Hz), heard as a voice crack.  Vowels more than
+                                                             # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
+                                                             # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
+                                                             # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -171,12 +178,15 @@ def load_renderer(path):
 
 class Engine:
     def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
-                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False):
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
         self.tail_guidance = None if tail_guidance is None else tuple(float(x) for x in tail_guidance)      # TAIL_GUIDANCE
         self.tail_guidance_nan = None if tail_guidance_nan is None else tuple(float(x) for x in tail_guidance_nan)      # TAIL_GUIDANCE_NAN
+        if en_stress not in ('timing', 'both'):
+            raise ValueError(f"en_stress must be 'timing' or 'both', not {en_stress!r}")
+        self.en_stress = en_stress                              # EN_STRESS
         self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
         self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
@@ -723,7 +733,7 @@ class Engine:
                     phones.append(p); token.append(w['token'] + shift_tok); char_of.append((chars[s], chars[s] + 1) if exact else (a, b)); syl_of.append((a, int(s)))
             token = np.array(token); n = len(phones)
             tv = self.tvocab
-            tphones = [x if x in tv else self.tl_base.get(x) or unstressed(x) for x in phones]; phones = [x if x in self.vocab else self.tl_base.get(x) or unstressed(x) for x in phones]      # sandhi rows: the plain row where a model has none
+            tphones = [x if x in tv else self.tl_base.get(x) or unstressed(x) for x in phones]; phones = [x if x in self.vocab and not (self.en_stress == 'timing' and x.startswith('en_') and x != unstressed(x)) else self.tl_base.get(x) or unstressed(x) for x in phones]      # sandhi rows: the plain row where a model has none
             s = sequence(tphones, np.ones(n), token, hs[torch.as_tensor(token, device=dev)].cpu().numpy(), tv)
             b = dict(ids=torch.as_tensor(s['ids'], device=dev)[None], final=torch.as_tensor(s['final'], device=dev)[None],
                      states=torch.as_tensor(s['states'], device=dev)[None], mask=torch.ones(1, len(s['ids']), dtype=torch.bool, device=dev), **v)

@@ -61,6 +61,16 @@ cue), nor where the text sets that pause itself (`…。{0.5s}`). Long texts get
 setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass keeps the planned end, so a seed keeps
 its voice.
 
+`Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
+renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
+above the rest of the voice. In "Hotline" the pitch of "line" reached 366 Hz on a voice that sits near 220 Hz, which
+sounds like a voice crack. On 20 test sentences with 2 seeds each, 14.5% of English vowels rose more than 6 semitones
+above the median pitch of their sentence; with `'timing'` it was 8.2% (Mandarin vowels: 6.3%). A speech recognizer
+found 45 of 60 English words, against 46 of 60 before. Removing the stress everywhere lowered the rate to 6.2% but
+misread words such as "Hotline" and "Production", so the timing model keeps it. `Engine(en_stress='both')`
+(command line `--en-stress both`) gives the mark to the renderer too, as before 2026-12-20. Mandarin and Taiwanese
+are not affected.
+
 A `cfg` schedule uses the step-by-step sampler instead of `fast_flow.py` (below), so `flow_dtype` does not apply to it.
 
 ### Streaming
