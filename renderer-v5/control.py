@@ -165,6 +165,14 @@ def plan_chunk(phones, char_of, natural, pause, elasticity, spans, pauses, punct
             d[idx] *= s['rate']; inner = idx[:-1] + 1; p[inner] *= s['rate']
     for k, ticks in pauses:
         p[k + 1] = ticks; fixed_p[k + 1] = True
+    # two exact-duration spans that touch in the text ([看]{0.38s}[到]{0.24s}: nothing between them, not even punctuation)
+    # get no pause between them unless the markup writes one, so that they take exactly the sum of their durations.  Without
+    # this the timing model's own pause at that boundary stays free and can add silence between spans meant to be contiguous.
+    timed = sorted((s for s in spans if s.get('dur') and len(s['idx'])), key=lambda s: min(s['idx']))
+    for s, t in zip(timed, timed[1:]):
+        j = max(s['idx'])
+        if s.get('b') is not None and s.get('b') == t.get('a') and min(t['idx']) == j + 1 and not fixed_p[j + 1]:
+            p[j + 1] = 0; fixed_p[j + 1] = True
     if tail is not None and total is None and not fixed_p[n]:
         p[n] = max(p[n], tail)                                # room for the release of the last syllable
 
