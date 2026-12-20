@@ -763,7 +763,7 @@ class Engine:
         for sp in ctl['spans']:
             idx = [k for k, (ca, cb) in enumerate(char_of) if ca < sp['b'] and cb > sp['a']]
             if idx and (sp.get('dur') or sp.get('rate') or sp.get('emph')):
-                spans.append(dict(idx=idx, dur=sp.get('dur'), rate=sp.get('rate'), emph=sp.get('emph', 0)))
+                spans.append(dict(idx=idx, dur=sp.get('dur'), rate=sp.get('rate'), emph=sp.get('emph', 0), a=sp['a'], b=sp['b']))
         pauses = [(max([k for k, (ca, cb) in enumerate(char_of) if cb <= pos], default=-1), round(sec * 100)) for pos, sec in ctl['pauses']]
         if ctl.get('lead') is not None and not any(k == -1 for k, _ in pauses):
             pauses.append((-1, ctl['lead']))               # a chunk that starts at a cue: the speech begins right away

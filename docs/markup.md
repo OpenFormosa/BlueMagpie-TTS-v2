@@ -16,20 +16,13 @@ can be combined (`[行]{hang2 重}`) and spans can be nested.
 | `[多謝]{台:to-siā}` | the span is said in Taiwanese with this Tâi-lô reading (tone marks or digits: `to1-sia7`; also `{tl:...}`) |
 | `[台語]…` | Taiwanese speech ([taiwanese.md](taiwanese.md)) |
 
-A span fixes the length of its own phones only. The pause slots between two spans, and around a span, are still planned
-by the timing model, which may put a pause there. To reproduce a timing exactly, for example one taken from a recording
-by forced alignment, write every gap yourself, including the gaps without a pause: `{0.00s}`.
-
-```python
-eng.synth('[今]{0.21s}{0.00s}[天]{0.18s}{0.00s}[天]{0.20s}{0.00s}[氣]{0.24s}{0.15s}[很]{0.19s}{0.00s}[好]{0.30s}。')
-```
-
-On 5 recordings timed this way (2026-12-20), spans alone came out up to 24 % longer than the recording, because the
-timing model added pauses between characters; with `{0.00s}` in every gap the output was within 0 to 5 % of the
-recording's speech length.
-
 Durations are planned in 10 ms steps and rendered in 20 ms frames: cue starts are exact, span lengths exact to 10 ms,
 and `duration=` makes the whole output exactly that long.
+
+Two timed spans that touch in the text (`[看]{0.38s}[到]{0.24s}`, nothing between them, not even punctuation) get no
+pause between them, so together they take exactly the sum of their durations; write a pause between them (`{0.1s}`) to
+have one. This makes a character-by-character timing copied from a recording come out as written. Between spans that do
+not touch, or after punctuation, the timing model still plans its own pause unless the markup sets it.
 
 A chunk ends with at least 0.3 s of silence, so that its last syllable can fade out; the last 0.1 s of it fades to zero
 (`end_pause` in [inference.md](inference.md)). A pause written at the very end (`…。{0.5s}`) sets that silence instead,
