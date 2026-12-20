@@ -21,7 +21,7 @@ cd BlueMagpie-TTS-v2
 
 ## 2. 建立環境
 
-先到 https://pytorch.org 依你的機器安裝 PyTorch，再安裝其他套件：
+先到 https://pytorch.org 依你的機器安裝 PyTorch（請用 2.16 以前的版本；2.16 拿掉了 `torch.jit.script`，浮水印套件 audioseal 0.2.1 會無法匯入），再安裝其他套件：
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate

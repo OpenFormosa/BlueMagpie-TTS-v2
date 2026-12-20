@@ -24,6 +24,7 @@ and `info['description']` the description the model was given ([taiwanese.md](ta
 | `seed` | noise seed; same input + same seed = same output |
 | `rate` | global speed factor (> 1 faster) |
 | `duration` | exact length of the whole output in seconds |
+| `tempo` | tempo condition of the timing model: `None` (default) = estimated from `reference` when one is given, otherwise `'none'`; `'none'` = no condition (the model's own average for the voice and description); `'ref'` = estimated from `reference`; `(tau, pi)` = in standard deviations of the code-switch training corpus (`tau` > 0 slower, `pi` > 0 more pausing). `(0, 0)` is that corpus's average, which is **not** the same as `None`: in one check (20 sentences, one voice, 2026-12-20) it spoke faster, 4.48 against 4.07 characters per second. `rate` is applied on top |
 | `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
 | `cfg` | guidance of the flow. A number is used at every step. A schedule over the 8 steps is also accepted: `'linear:2.5:1.1'` (2.5 at the first step, 1.1 at the last) or `'interval:2.5:0.25:0.75'` (2.5 on the steps with 0.25 ≤ t < 0.75, none elsewhere) |
 
