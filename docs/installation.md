@@ -13,6 +13,8 @@ pip install -r requirements.txt
 ```
 
 `requirements.txt` notes the versions of the release test (torch 2.11, transformers 5.24, onnxruntime 1.32).
+Use torch below 2.16: torch 2.16 removed `torch.jit.script`, and the watermark package (audioseal 0.2.1) then fails to
+import (seen on macOS with Python 3.12, 2026-12-20).
 Inference runs on a GPU (about 5.3 GB of GPU memory) or on the CPU (about 6 GB of RAM); speed table in
 [inference.md](inference.md). The optional `mamba-ssm` and `causal-conv1d` kernels only speed up the text encoder on a
 GPU; the published numbers were measured without them.
