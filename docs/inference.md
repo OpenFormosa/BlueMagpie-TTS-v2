@@ -63,6 +63,10 @@ cue), nor where the text sets that pause itself (`…。{0.5s}`). Long texts get
 setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass keeps the planned end, so a seed keeps
 its voice.
 
+`Engine(pauses='punct')` (command line `--pauses punct`) puts the pauses inside a text at its punctuation marks and nowhere
+else. The default, `'model'`, is the plan of the timing model. Use it when the caller cuts the text into short pieces, or
+with a [small bundle without the language model](small.md#without-the-language-model), where it is the default.
+
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
 above the rest of the voice. In "Hotline" the pitch of "line" reached 366 Hz on a voice that sits near 220 Hz, which

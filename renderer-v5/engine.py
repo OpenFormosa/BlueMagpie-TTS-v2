@@ -114,6 +114,8 @@ TW_ONLY = set('毋袂佇咧矣閣攏啥遮遐佮欲予阮恁逐蹛个濟媠𪜶�
 TL_HAN = re.compile(r'[㐀-鿿\U00020000-\U0003ffff]')      # the characters nan/tl_front.py reads
 EN_VOWELS = {'AA', 'AE', 'AH', 'AO', 'AW', 'AY', 'EH', 'ER', 'EY', 'IH', 'IY', 'OW', 'OY', 'UH', 'UW'}
 PUNCT = re.compile(r'[，、,：:；;。！？!?]')
+PUNCT_PAUSE = {'、': 23, '，': 26, ',': 26}; PUNCT_STOP = 36   # Engine(pauses='punct'): ticks of a pause the timing model did not plan, by the last
+                                                             # punctuation mark there (medians of its own pauses on eval/); PUNCT_STOP: any other mark
 PREFIX_FRAMES = 150                                 # acoustic prefix given to the next chunk (3 s; the flow sees 3.9 s back)
 DEC_PAD = 3
 DEC_CONTEXT, DEC_LOOKAHEAD = 80, 2                 # decoder: 66 latent frames of receptive field (80 used), 2 frames of iSTFT look-ahead
@@ -181,7 +183,7 @@ def load_renderer(path, device=None):
 
 class Engine:
     def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
-                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS):
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS, pauses=None):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
@@ -252,6 +254,11 @@ class Engine:
         # English words that CMUdict and the rules do not read (brand names, people): hand lexicon / pronunciation the aligner voted for in
         # the corpus / letter-to-phone model (renderer-v6/english_g2p.py) instead of letter names.  g2p=False: letter names as before.
         self.reader = Reader(model=True) if (g2p and self.english and (HERE.parent / 'renderer-v6/models/g2p.pt').exists()) else None
+        # pauses='punct': pauses inside a text follow its punctuation only, whatever the timing model plans.  For a text encoder with very few
+        # blocks (small.py): a pause at a comma needs a state that has seen the comma, and without any block none has.  'model' = the plan.
+        # None = the setting of a small bundle ('pauses' in small.json), else 'model'
+        self.styles = small.load_styles(G / small.STYLES)      # description -> its style vectors [1,2,1536], computed before (style)
+        self.pauses = pauses or (self.small or {}).get('pauses', 'model'); assert self.pauses in ('model', 'punct'), self.pauses
         # en_pauses='trim': a planned pause next to an English word with no punctuation there is dropped.  The timing model plans one after
         # most English words (encoder [190 ms] ... token [370 ms] ...) because the training alignments have them: a <silence> follows
         # 26.5 % of English words against 18.2 % of Mandarin ones, and 35-47 % of those are not silent in the audio (alignment error at
@@ -312,6 +319,12 @@ class Engine:
         x = torch.stack([hs[1:shift + 1].mean(0), hs[shift]])[None]
         return x if self.small is None else self.lm.style(x)
 
+    def style(self, description, hs, shift):
+        """style vectors of a description: the saved ones of `styles` when it is one of them, else style_of its states.  The text encoder reads
+        from left to right, so the vectors of a description are the same for every text and can be computed once by the full encoder"""
+        saved = self.styles.get(description)
+        return self.style_of(hs, shift) if saved is None else saved.to(self.dev)
+
     @torch.inference_mode()
     def sample_voice(self, description=None, seed=0, guidance=PRIOR_GUIDANCE, temperature=PRIOR_TEMPERATURE):
         """speaker embedding [1,192] from the voice prior (the style vector only depends on the description block of the prompt)"""
@@ -319,7 +332,7 @@ class Engine:
         if description:
             iu = self.render_ids([{'role': 'user', 'content': '好'}]); ids = self.render_ids([{'role': 'system', 'content': description}, {'role': 'user', 'content': '好'}])
             shift = len(ids) - len(iu); hs = self.states(ids[:shift + 1])
-            style = self.style_of(hs, shift)
+            style = self.style(description, hs, shift)
         return self.prior.sample(style, 1, seed % (2 ** 31), guidance, temperature=temperature)
 
     def frontend(self, text, overrides=()):
@@ -736,7 +749,7 @@ class Engine:
                 assert ids[shift + 1:] == iu[1:]
             shift_tok = shift + tsh
             hs = self.states(ids)
-            style = self.style_of(hs, shift) if description else torch.zeros(1, 2, 1536, device=dev)
+            style = self.style(description, hs, shift) if description else torch.zeros(1, 2, 1536, device=dev)
             v = dict(style=style, style_mask=torch.tensor([bool(description)], device=dev),
                      spk=emb if emb is not None else torch.zeros(1, 192, device=dev), spk_mask=torch.tensor([emb is not None], device=dev))
             phones, token, char_of, syl_of = [], [], [], []
@@ -776,6 +789,14 @@ class Engine:
                 for k in range(n):
                     if phones[k].startswith('en_') and (k == 0 or not phones[k - 1].startswith('en_')):
                         dur[k + 1] = max(3, int(round(dur[k + 1] * self.en_onset)))
+            if self.pauses == 'punct':                                 # a pause at every punctuation mark inside the text, none anywhere else
+                pause = pause.copy()
+                for k in range(n - 1):
+                    marks = PUNCT.findall(text[char_of[k][1]:char_of[k + 1][0]]) if char_of[k] != char_of[k + 1] else []
+                    if not marks:
+                        pause[k + 1] = 0
+                    elif pause[k + 1] <= 0:
+                        pause[k + 1] = max(3, round(PUNCT_PAUSE.get(marks[-1], PUNCT_STOP) / rate))
             if self.en_pauses != 'keep':
                 en = [x.startswith('en_') for x in phones]
                 for k in range(n - 1):                                 # pause[k + 1] = the pause after phone k

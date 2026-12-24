@@ -73,11 +73,22 @@ def fit_style(full, cut, ids, lines, n=1500, rank=256, ridge=1000., weight=.3):
     return *(x.float().contiguous() for x in solve(torch.ones_like(held))), share
 
 
+def style_vectors(full, ids, description):
+    """[1,2,W]: mean and last of the full encoder's states of the block of a description, as Engine.style_of takes them"""
+    import torch
+    x = ids([{'role': 'system', 'content': description}, {'role': 'user', 'content': '好'}]); n = len(x) - len(ids([{'role': 'user', 'content': '好'}]))
+    with torch.inference_mode():
+        h = full.model(input_ids=torch.tensor([x[:n + 1]]), use_cache=False, return_dict=True).last_hidden_state[0].float()
+    return torch.stack([h[1:].mean(0), h[-1]])[None]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--text', required=True, help='sentences for the linear map, one per line'); ap.add_argument('--out', default=str(REPO / 'assets/BlueMagpie-TTS-v2-small'))
     ap.add_argument('--bundle', default=os.environ.get('AF_BUNDLE', str(REPO / 'assets/BlueMagpie-TTS-v2'))); ap.add_argument('--text-lm', default=os.environ.get('AF_TEXT_LM', str(REPO / 'assets/barbet-1b-structured-sft')))
     ap.add_argument('--layers', type=int, default=12); ap.add_argument('--steps', type=int, default=4, help='Euler steps the small bundle uses by default')
+    ap.add_argument('--pauses', choices=('model', 'punct'), help="where pauses go: 'model' = the timing model's plan, 'punct' = at punctuation marks only (default: 'model', with --layers 0 'punct')")
+    ap.add_argument('--styles', help='file with voice descriptions, one per line, whose style vectors are computed by the full encoder and stored (small.save_styles)')
     ap.add_argument('--voice', help='.npy speaker embedding that stands in for the voice prior (default: the voice of one sentence made by the full model)')
     a = ap.parse_args(); os.environ.update(AF_BUNDLE=a.bundle, AF_TEXT_LM=a.text_lm)
     import numpy as np, torch
@@ -101,7 +112,7 @@ def main():
         if p.name not in SKIP and not p.name.startswith('.'):
             (shutil.copytree if p.is_dir() else shutil.copy2)(p, tmp / p.name)
     np.save(tmp / 'default_voice.npy', np.asarray(voice, np.float32).reshape(-1))
-    settings = dict(format=1, layers=a.layers, steps=a.steps); (tmp / small.CONFIG).write_text(json.dumps(settings))
+    settings = dict(format=1, layers=a.layers, steps=a.steps, pauses=a.pauses or ('model' if a.layers else 'punct')); (tmp / small.CONFIG).write_text(json.dumps(settings))
 
     # renderer and VAE
     state = load_file(str(src / 'renderer.safetensors'))
@@ -153,6 +164,8 @@ def main():
     print(f'text encoder: {a.layers} blocks, the map explains {100 * (1 - err):.1f} % of the variance of the full states on held-out sentences (ridge {lam:g}, {n} tokens)')
     write(*state_map, *nothing); cut, _ = small.load_text_encoder(te); *style, share = fit_style(full, cut, ids, lines); write(*state_map, *style)
     print(f'voice descriptions: the second map explains {100 * share:.1f} % of the variance of their two vectors on held-out descriptions')
+    if a.styles:
+        small.save_styles(tmp / small.STYLES, {d: style_vectors(full, ids, d) for d in dict.fromkeys(l.strip() for l in open(a.styles, encoding='utf-8')) if d})
     tmp.rename(out); size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
     print(f'{out}: {size / 1e9:.2f} GB  ({time.time() - t0:.0f} s)\nexport AF_BUNDLE={out}   (the small bundle brings its own text encoder: leave AF_TEXT_LM unset)')
 

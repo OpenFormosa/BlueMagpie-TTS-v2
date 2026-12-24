@@ -27,6 +27,7 @@ def main():
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
     ap.add_argument('--tail-guidance', default=None, help='SCALE:SECONDS, guidance on the last SECONDS of speech before each pause and at the end (default: the engine default, 1.0:0.2); off = cfg everywhere')
     ap.add_argument('--en-stress', choices=('timing', 'both'), default=None, help="where the stress of English words goes: timing = the timing model only (default), both = timing model and renderer (before 2026-12-20)")
+    ap.add_argument('--pauses', choices=('model', 'punct'), default=None, help="pauses inside a text: model = the plan of the timing model (default), punct = at punctuation marks only (default of a small bundle with 0 blocks)")
     ap.add_argument('--end-pause', default=None, help='SECONDS, the least silence after the last word of each chunk (default: the engine default, 0.3); off = the planned end')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
@@ -43,6 +44,8 @@ def main():
         opt['tail_guidance'] = E.parse_tail(a.tail_guidance)
     if a.en_stress is not None:
         opt['en_stress'] = a.en_stress
+    if a.pauses is not None:
+        opt['pauses'] = a.pauses
     if a.end_pause is not None:
         opt['end_pause'] = None if a.end_pause.strip().lower() in ('off', 'none') else float(a.end_pause)
     t0 = time.time(); eng = Engine(device=a.device, **opt); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)

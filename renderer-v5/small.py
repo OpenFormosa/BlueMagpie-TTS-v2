@@ -23,6 +23,7 @@ from torch import nn
 from torch.nn import functional as F
 
 CONFIG = 'small.json'
+STYLES = 'styles.safetensors'                              # style vectors of chosen voice descriptions, from the full encoder (optional)
 Q, S = '#q', '#s'
 KEEP32 = 8192                                              # tensors up to this many values stay in float32 (norms, biases, statistics)
 
@@ -162,6 +163,20 @@ def load_text_encoder(folder, device='cpu'):
     assert not unexpected and all(k.startswith(('norm.', 'embed_tokens.')) for k in missing), (missing, unexpected)
     model = model.to(dev).eval().requires_grad_(False)
     return SimpleNamespace(model=model, style=style.to(dev)), Tokenizer.from_file(str(folder / 'tokenizer.json'))
+
+
+def save_styles(path, styles):
+    """{description: style vectors [1,2,W]} -> file"""
+    from safetensors.torch import save_file
+    save_file({str(i): v.float().contiguous().clone() for i, v in enumerate(styles.values())}, str(path), metadata={'descriptions': json.dumps(list(styles), ensure_ascii=False)})
+
+
+def load_styles(path):
+    from safetensors import safe_open
+    if not Path(path).exists():
+        return {}
+    with safe_open(str(path), 'pt') as f:
+        return {d: f.get_tensor(str(i)) for i, d in enumerate(json.loads(f.metadata()['descriptions']))}
 
 
 # ---------------------------------------------------------------- acoustic VAE

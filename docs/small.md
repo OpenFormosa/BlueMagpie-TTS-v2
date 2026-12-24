@@ -59,9 +59,38 @@ like (`info['voice']`).
 **Readings** were the same in all 400 sentences and in 12 Taiwanese ones. A few short pauses moved (26 of the 400
 sentences). The quality of Taiwanese has no score, as for the full bundle ([taiwanese.md](taiwanese.md)).
 
+## Without the language model
+
+`--layers 0` keeps no block of the text encoder. A state is then a linear map of the word embedding of its own token, so it
+knows nothing about the words around it. The bundle has about 1.03 GB.
+
+```bash
+python scripts/build_small.py --layers 0 --text sentences.txt --styles descriptions.txt --out assets/BlueMagpie-TTS-v2-small0
+```
+
+| Test (as above) | Full | 12 blocks | 4 blocks | 0 blocks, `pauses='model'` | 0 blocks, `pauses='punct'` |
+|---|---:|---:|---:|---:|---:|
+| Taiwan Mandarin (300), character error rate | 2.39 % | 2.52 % | 3.20 % | 2.67 % | 2.77 % |
+| Code-switching (100), error rate | 5.20 % | 4.93 % | 5.38 % | 6.30 % | 5.38 % |
+| Pauses of the full bundle kept, 121 sentences with punctuation inside | 123 | 121 | 114 | 26 | 121 |
+| Pauses inside the other 279 sentences | 26 | 38 | 34 | 54 | 0 |
+
+- **Pauses.** The timing model hears about a comma from the states of the words next to it. Without any block they do not
+  carry it, and most pauses are lost. `Engine(pauses='punct')` puts a pause at every punctuation mark inside a text and
+  nowhere else. A bundle with 0 blocks uses it by default (`pauses` in `small.json`).
+- **Numbers.** Whether 113 is read as a number or digit by digit depends on the words around it: 23 of 30 test sentences
+  were right, against 29 with 12 blocks. Write numbers out in characters (一百一十三): then all 30 were right.
+- **Voice descriptions** need the language model. The encoder reads from left to right, so the two style vectors of a
+  description do not depend on the text. `--styles` stores those of the descriptions you name, computed by the full encoder
+  (`styles.safetensors`). Other descriptions go through a linear map, which explains 68 % of the variance of their vectors.
+  Even with stored vectors a description slows the speech less: seven tones with one fixed voice made six sentences 4 % longer
+  with the full bundle and 5 % with 12 blocks, but under 1 % with none. Use `rate` for that.
+- **Speed.** Without the blocks a short sentence (6 to 12 characters) takes 0.97 s instead of 1.02 s on 4 cores. The renderer and
+  the VAE take nearly all of the time, so the gain is in memory and size, not in speed.
+
 ## Limits
 
-- Not checked by listeners. The numbers above come from recognizers and a speaker encoder.
+- Not checked by listeners, with 12 blocks or with none. The numbers above come from recognizers and a speaker encoder.
 - Streaming on a CPU is not faster than real time. The blocks of `synth_stream()` are also not sample for sample the output of
   `synth()`, because the 8-bit kernels scale each input by its own range. With the full bundle they are.
 - Varied voices without a reference (`no_reference='prior'`, and the default of `synth_stream()`) need the voice prior.
@@ -74,9 +103,10 @@ sentences). The quality of Taiwanese has no score, as for the full bundle ([taiw
 
 ## How it was chosen
 
-- **Text encoder.** It holds 64 % of the parameters. Keeping only the word embedding made more reading errors. Twelve
-  blocks were not measurably worse than 29. The renderer expects the states of the last block, so a linear map takes
-  the output of block 12 there. It is fitted on the output of the shortened encoder itself.
+- **Text encoder.** It holds 64 % of the parameters. With four blocks there were more reading errors, and with none the
+  pauses at commas were lost ([above](#without-the-language-model)). Twelve blocks were not measurably worse than 29. The
+  renderer expects the states of the last block, so a linear map takes the output of block 12 there. It is fitted on the
+  output of the shortened encoder itself.
   A second map serves voice descriptions: with the first one alone, some descriptions of women came out as men's voices.
 - **Renderer.** Removing blocks breaks it: without a third of them the error rate went from 4.8 % to 16.3 % (24
   sentences). 8-bit weights and 4 steps did not change it measurably. A smaller renderer has to be trained.
