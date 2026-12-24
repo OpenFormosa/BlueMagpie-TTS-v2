@@ -63,6 +63,10 @@ cue), nor where the text sets that pause itself (`…。{0.5s}`). Long texts get
 setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass keeps the planned end, so a seed keeps
 its voice.
 
+`Engine(pauses='punct')` (command line `--pauses punct`) puts the pauses inside a text at its punctuation marks and nowhere
+else. The default, `'model'`, is the plan of the timing model. Use it when the caller cuts the text into short pieces, or
+with a [small bundle without the language model](small.md#without-the-language-model), where it is the default.
+
 `Engine(pitch_retries=3)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
 place in the middle of a loud vowel where the voice jumps by more than 3 semitones from one 5 ms frame to the next; it
 sounds like a voice crack ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). Where there is one, only the
