@@ -97,10 +97,11 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
-floating-point rounding (< 1e-4), except after a pitch break: `synth()` draws the noise on both sides of it again, the
-stream can only draw the noise of the block it is about to send. A block with a break takes up to 4 times as long to
-make; use a longer `block` or `pitch_retries=1` when the machine has little time to spare. Each block is watermarked together with the audio around it, so the stream carries the
-watermark of the whole clip (samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
+floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
+again, the stream only the noise of the block it is about to send. A block with a break takes up to 4 times as long to
+make; use a longer `block` or `pitch_retries=1` when the machine has little time to spare. Each block is watermarked
+together with the audio around it, so the stream carries the watermark of the whole clip (samples within about 0.02 of
+`synth()`), and the last 40 ms of a block leave with the next one.
 
 ### Voices
 
