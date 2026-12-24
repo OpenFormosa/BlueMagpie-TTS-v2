@@ -103,7 +103,9 @@ PITCH_RETRIES = 3                                            # how often the noi
                                                              # in the middle of a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
-PITCH_BEFORE, PITCH_AFTER, PITCH_CONTEXT = 10, 5, 8000       # latent frames (20 ms); samples of the audio already sent that the check of a streamed block starts from
+PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
+PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
+                                                             # block: a break is only certain when the vowel goes on for 30 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -969,30 +971,30 @@ class Engine:
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
         while a < T:
             n = (first_block or block) if a == K else block
-            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2
-            c, u = cond.slice(left, b), un.slice(left, b); start = z0[:, a:b]; upto = b if b == T else b - DEC_LOOKAHEAD; dl = max(0, emitted - DEC_CONTEXT); best = None
+            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2; e = min(T, b + PITCH_AHEAD) if self.pitch_retries else b
+            c, u = cond.slice(left, e), un.slice(left, e); start = z0[:, a:e]; upto = b if b == T else b - DEC_LOOKAHEAD; dl = max(0, emitted - DEC_CONTEXT); best = None
             for j in range(self.pitch_retries + 1):             # PITCH_RETRIES, block by block: what was sent stays, only the noise of this block can be drawn again
                 zk = start; states = []
                 for k in range(steps):
                     x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
-                    v = vel(x, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(left, b))
+                    v = vel(x, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(left, e))
                     if torch.is_tensor(g) or g != 1.0:
                         vu = vel(x, t, u, None); v = vu + g * (v - vu)
                     states.append(zk); zk = zk + v[:, a - left:] / steps
                 lat = torch.cat([done[:, dl:], zk], 1).float()
-                y = (self.decode(lat) if b == T else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]
-                found = [(f, size) for f, size in ((emitted + (x - len(heard)) // 320, size) for x, size in pitch_breaks(np.concatenate([heard, y]))) if f >= a - 1] if self.pitch_retries and len(y) else []
+                y = (self.decode(lat) if b == T or self.pitch_retries else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]      # decode(): without its padding the open end is up to 30 times too loud and the check takes the rest for silence
+                found = [(f, size) for f, size in ((emitted + (x - len(heard)) // 320, size) for x, size in pitch_breaks(np.concatenate([heard, y]))) if a - 1 <= f < b] if self.pitch_retries and len(y) else []
                 if j == 0:
                     info['pitch_breaks'][0] += len(found)
                 if best is None or severity(found) < severity(best[0]):
                     best = found, zk, states, y, start
                 if not best[0] or j == self.pitch_retries:
                     break
-                fresh = self.start(cond, rb['latent_mask'], seed + 104729 * (j + 1))[:, a:b]; start = best[4].clone()
+                fresh = self.start(cond, rb['latent_mask'], seed + 104729 * (j + 1))[:, a:e]; start = best[4].clone()
                 for f, _ in best[0]:
                     start[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER] = fresh[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER]
-            found, zk, states, y, _ = best; info['pitch_breaks'][1] += len(found)
-            cache = [torch.cat([p, q], 1)[:, -R:] for p, q in zip(cache, states)]; done = torch.cat([done, zk], 1)
+            found, zk, states, y, start = best; info['pitch_breaks'][1] += len(found); z0[:, a:e] = start
+            cache = [torch.cat([p, q[:, :b - a]], 1)[:, -R:] for p, q in zip(cache, states)]; done = torch.cat([done, zk[:, :b - a]], 1)
             if upto > emitted:
                 y = y[:(upto - emitted) * 320]; heard = np.concatenate([heard, y])[-PITCH_CONTEXT:]
                 y = fade_end(y, (emitted - K) * 320, info['ticks'] * 160, info.get('fade', 0))     # END_FADE at the same samples as chunk_once

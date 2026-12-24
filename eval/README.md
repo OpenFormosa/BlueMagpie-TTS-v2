@@ -32,7 +32,8 @@ Two sets of sentences written for the release test. None of them was used in tra
 | Code-switching, English-word accuracy | 89.0 % | 83.9 to 93.7 % |
 | Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.580 to 0.638 |
 
-Measured on 2026-12-24 with the weights of that date, on a Mac with `Engine(device='mps', mlx=True)`; the starting noise
+Measured on 2026-12-24 with the weights of that date, on a Mac with `Engine(device='mps', mlx=True)`, before the engine
+checked its output for pitch breaks (`Engine(pitch_retries=0)`, [docs/inference.md](../docs/inference.md)); the starting noise
 depends on the device, so other machines give slightly different numbers. Measured speed is the total length at rate 1
 divided by the total length at that rate. Results published before this date came from the earlier weights on another
 machine. In that release `rate` was also applied twice with the default voice, so its "1.6×" was about 2× and the two

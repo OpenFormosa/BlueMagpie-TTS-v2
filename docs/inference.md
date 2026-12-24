@@ -67,7 +67,9 @@ place in the middle of a loud vowel where the voice jumps by more than 3 semiton
 sounds like a voice crack ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). Where there is one, only the
 noise from 0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The
 rendering whose jumps add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the
-same to the sample as without the check.
+same to the sample as without the check. With the weights of 2026-12-24, Praat finds 3.1 breaks per 10 s of loud voiced
+speech in 93 English sentences without the check and 0.2 with it; people who read the same sentences have 1.1. The count
+goes from 2.7 to 0 in 100 code-switched sentences and from 1.7 to 0 in 50 Mandarin ones (people: 3.4 to 4.8).
 `info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 10 ms per second
 of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. `Engine(pitch_retries=0)`
 (command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed
