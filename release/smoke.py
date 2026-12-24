@@ -30,8 +30,7 @@ for iid, text, kw in ITEMS:
     t = time.time()
     try:
         y, info = eng.synth(text, seed=0, **kw); sf.write(out / f'{iid}.wav', np.asarray(y, np.float32), 16000, subtype='PCM_16')
-        items.append(dict(id=iid, text=text, seconds=round(len(y) / 16000, 2), took=round(time.time() - t, 1), tw_text=info.get('tw_text'), place=info.get('place'),
-                          pitch_breaks=[c['pitch_breaks'] for c in info['chunks']], pitch_slowed=[c['pitch_slowed'] for c in info['chunks']]))      # both repairs of the pitch ran on every chunk
+        items.append(dict(id=iid, text=text, seconds=round(len(y) / 16000, 2), took=round(time.time() - t, 1), tw_text=info.get('tw_text'), place=info.get('place')))
         print(f"{iid:12s} {len(y) / 16000:5.1f} s  ({time.time() - t:5.1f} s)  {info.get('tw_text') or ''} {info.get('place') or ''}", flush=True)
     except Exception as exc:
         failed += 1; items.append(dict(id=iid, text=text, failed=repr(exc)[:200])); print(f'{iid:12s} FAILED {exc!r}'[:300], flush=True)

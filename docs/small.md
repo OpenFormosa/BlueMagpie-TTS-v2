@@ -98,9 +98,6 @@ blocks) and from 20 to 0 (none). Four of ten short sentences were rendered a sec
 to 1.8 s instead of about 1 s on 4 cores. `Engine(pitch_retries=0)` turns it off when the first answer has to come at
 a fixed time.
 
-These counts only include jumps from one 5 ms frame to the next. Slower jumps inside vowels are turned into glides in the
-waveform afterwards (`pitch_speed`, [docs/inference.md](inference.md)), which costs about 20 ms per second of audio.
-
 ## Limits
 
 - Not checked by listeners, with 12 blocks or with none. The numbers above come from recognizers and a speaker encoder.

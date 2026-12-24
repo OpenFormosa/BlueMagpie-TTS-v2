@@ -53,7 +53,6 @@ from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
 import fast_flow  # noqa: E402
 import small  # noqa: E402
-import pitch_speed as pitch_glide  # noqa: E402
 from pitch_break import pitch_breaks, severity  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
@@ -101,16 +100,13 @@ EN_STRESS = 'timing'                                         # where the primary
                                                              # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
                                                              # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
                                                              # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
-PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice jumps by more than 3 semitones
-                                                             # in the middle of a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
+PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice suddenly jumps by more than
+                                                             # 3 semitones in a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
-PITCH_SPEED = pitch_glide.SPEED                              # semitones per second: where the pitch jumps by more than 3 semitones within 20 ms inside a vowel and stays there, the
-                                                             # jump becomes a glide of at most this speed, in the waveform (pitch_speed.py).  PITCH_RETRIES only sees jumps from one
-                                                             # 5 ms frame to the next.  0 = left as rendered.  Not applied to the self-anchoring pass either
 PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
-                                                             # block: a break is only certain when the vowel goes on for 30 ms after it
+                                                             # block: a break is only certain when the vowel goes on for 30 to 40 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -195,7 +191,7 @@ def load_renderer(path, device=None):
 
 class Engine:
     def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
-                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS, pitch_retries=PITCH_RETRIES, pitch_speed=PITCH_SPEED, pauses=None):
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS, pitch_retries=PITCH_RETRIES, pauses=None):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
@@ -205,7 +201,6 @@ class Engine:
             raise ValueError(f"en_stress must be 'timing' or 'both', not {en_stress!r}")
         self.en_stress = en_stress                              # EN_STRESS
         self.pitch_retries = int(pitch_retries or 0)            # PITCH_RETRIES
-        self.pitch_speed = float(pitch_speed or 0)              # PITCH_SPEED
         self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
         self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         self.small = small.config(G)                           # small.py: the bundle is the small one (None = the full bundle)
@@ -982,8 +977,6 @@ class Engine:
                 y2, z2 = self.render(new, info, rb, cond, un, steps, cfg, prefix); again = pitch_breaks(y2); info['pitch_breaks'].append(len(again))
                 if severity(again) < severity(found):
                     y, z, z0, found = y2, z2, new, again
-        if self.pitch_speed:                                    # PITCH_SPEED
-            y, changed = pitch_glide.limit(y, self.pitch_speed); y = np.clip(y, -1, 1); info['pitch_slowed'] = [(round(a / 16000, 3), size) for a, _, size in changed]
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
         return y, info
 
@@ -1011,7 +1004,6 @@ class Engine:
         vel = flow if self.flow_mlx is None else self.flow_mlx  # the velocity field (same call on both backends)
         z0 = self.start(cond, rb['latent_mask'], seed)
         cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; heard = np.zeros(0, np.float32); info['pitch_breaks'] = [0, 0]
-        check = bool(self.pitch_retries or self.pitch_speed); slowed = pitch_glide.Stream(self.pitch_speed) if self.pitch_speed else None; sent = 0; info['pitch_slowed'] = []
         w = rb.get('tail_w'); part = lambda a, b: None if w is None else w[:, a:b]
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
@@ -1023,7 +1015,7 @@ class Engine:
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
         while a < T:
             n = (first_block or block) if a == K else block
-            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2; e = min(T, b + PITCH_AHEAD) if check else b
+            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2; e = min(T, b + PITCH_AHEAD) if self.pitch_retries else b
             c, u = cond.slice(left, e), un.slice(left, e); start = z0[:, a:e]; upto = b if b == T else b - DEC_LOOKAHEAD; dl = max(0, emitted - DEC_CONTEXT); best = None
             for j in range(self.pitch_retries + 1):             # PITCH_RETRIES, block by block: what was sent stays, only the noise of this block can be drawn again
                 zk = start; states = []
@@ -1034,7 +1026,7 @@ class Engine:
                         vu = vel(x, t, u, None); v = vu + g * (v - vu)
                     states.append(zk); zk = zk + v[:, a - left:] / steps
                 lat = torch.cat([done[:, dl:], zk], 1).float()
-                y = (self.decode(lat) if b == T or check else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]      # decode(): without its padding the open end is up to 30 times too loud and the check takes the rest for silence
+                y = (self.decode(lat) if b == T or self.pitch_retries else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]      # decode(): without its padding the open end is up to 30 times too loud and the check takes the rest for silence
                 found = [(f, size) for f, size in ((emitted + (x - len(heard)) // 320, size) for x, size in pitch_breaks(np.concatenate([heard, y]))) if a - 1 <= f < b] if self.pitch_retries and len(y) else []
                 if j == 0:
                     info['pitch_breaks'][0] += len(found)
@@ -1048,13 +1040,10 @@ class Engine:
             found, zk, states, y, start = best; info['pitch_breaks'][1] += len(found); z0[:, a:e] = start
             cache = [torch.cat([p, q[:, :b - a]], 1)[:, -R:] for p, q in zip(cache, states)]; done = torch.cat([done, zk[:, :b - a]], 1)
             if upto > emitted:
-                y, ahead = y[:(upto - emitted) * 320], y[(upto - emitted) * 320:]; heard = np.concatenate([heard, y])[-PITCH_CONTEXT:]; emitted = upto
-                if slowed is not None:                          # PITCH_SPEED: a stretch that is slowed down over the end of this block leaves with the next one
-                    y, changed = slowed.push(y, ahead, b == T); info['pitch_slowed'] += [(round((sent + a) / 16000, 3), size) for a, _, size in changed]
-                y = fade_end(y, sent, info['ticks'] * 160, info.get('fade', 0)); sent += len(y)      # END_FADE at the same samples as chunk_once
-                if len(y):
-                    yield np.clip(y, -1, 1), (info if first else None)
-                    first = False
+                y = y[:(upto - emitted) * 320]; heard = np.concatenate([heard, y])[-PITCH_CONTEXT:]
+                y = fade_end(y, (emitted - K) * 320, info['ticks'] * 160, info.get('fade', 0))     # END_FADE at the same samples as chunk_once
+                yield np.clip(y, -1, 1), (info if first else None)
+                first = False; emitted = upto
             a = b
         info['tail'] = dict(latent=done[:, K:].float()[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, T - K):], context=cond.context[:, -min(PREFIX_FRAMES, T - K):])
 
@@ -1084,13 +1073,13 @@ class Engine:
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
         elif source == 'anchor':
-            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN), self.pitch_retries, self.pitch_speed
-            self.tail_guidance = self.end_pause = self.end_pause_nan = None; self.pitch_retries = self.pitch_speed = 0      # the anchor only picks the voice: rendered with cfg everywhere and the
+            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN), self.pitch_retries
+            self.tail_guidance = self.end_pause = self.end_pause_nan = None; self.pitch_retries = 0      # the anchor only picks the voice: rendered with cfg everywhere and the
             try:                                                   # planned end, as before; TAIL_GUIDANCE and END_PAUSE became defaults, so a seed keeps its voice
                 # rate 1: the embedding carries the tempo of the anchor and the timing model follows it, so `rate` would count twice
                 y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, 1.0, chunks[0]['ctl'])
             finally:
-                self.tail_guidance, self.end_pause, self.end_pause_nan, self.pitch_retries, self.pitch_speed = saved
+                self.tail_guidance, self.end_pause, self.end_pause_nan, self.pitch_retries = saved
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
         else:
             emb = None

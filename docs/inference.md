@@ -68,37 +68,30 @@ else. The default, `'model'`, is the plan of the timing model. Use it when the c
 with a [small bundle without the language model](small.md#without-the-language-model), where it is the default.
 
 `Engine(pitch_retries=3)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
-place in the middle of a loud vowel where the voice jumps by more than 3 semitones from one 5 ms frame to the next; it
-sounds like a voice crack ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). Where there is one, only the
-noise from 0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The
-rendering whose jumps add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the
-same to the sample as without the check. With the weights of 2026-12-24, Praat finds 3.1 breaks per 10 s of loud voiced
-speech in 93 English sentences without the check and 0.2 with it; people who read the same sentences have 1.1. The count
-goes from 2.7 to 0 in 100 code-switched sentences and from 1.7 to 0 in 50 Mandarin ones (people: 3.4 to 4.8).
-`info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 10 ms per second
+place in a loud vowel where the voice suddenly jumps by more than 3 semitones; it sounds like a voice crack
+([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). There are two kinds: a step from one 5 ms frame to the
+next, and a jump within 20 ms after which the voice stays at the new pitch while the vowel goes on. Falling tones and fast
+moves next to a consonant do not count, because people make them as well. Where there is a break, only the noise from
+0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The rendering whose
+breaks add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the same to the
+sample as without the check.
+
+Breaks per minute of audio in 93 English sentences, with the weights of 2026-12-24 on a CPU:
+
+| | Without the check | With it | People, same sentences |
+|---|---:|---:|---:|
+| Steps between two 5 ms frames | 12.3 | 1.2 | 5.6 |
+| Jumps within 20 ms | 7.6 | 1.0 | 0.4 |
+| Jumps within 20 ms, read from Praat's pitch track | 10.2 | 5.4 | 2.4 |
+
+The first two rows are counted with the check itself, so they only show what it could not get rid of. The last row is an
+independent count with the same rule. Praat's track shows more places; most of them are next to a consonant, at a short
+gap in the voicing, or close to the 3 semitones.
+
+`info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 30 ms per second
 of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. `Engine(pitch_retries=0)`
 (command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed
 keeps its voice.
-
-`Engine(pitch_speed=100)`, the default, repairs the jumps that are left inside vowels
-([renderer-v5/pitch_speed.py](../renderer-v5/pitch_speed.py)). The check above only sees a jump from one 5 ms frame to the
-next. The voice can still move by 4 semitones within 20 ms, and a person needs at least 124 ms for that
-([Xu and Sun, 2002](https://mail.sprosig.org/sp2002/pdf/xu.pdf)). This step looks for places where the pitch moves by more
-than 3 semitones within 20 ms and stays there, while the vowel goes on at the same level. It turns each of them into a glide
-of about 0.1 s, at most 100 semitones per second. It works on the finished waveform: it finds the single cycles of the voice
-around the jump, lays them out again at the new distances, and lets each one fade into the next. The stretch starts and ends
-on a cycle of the original, so the timing stays the same. Falling tones and consonants are left alone, because the pitch of
-people moves fast there too.
-
-| Places per minute of speech | People | This engine |
-|---|---:|---:|
-| 93 English sentences | 0.5 | 2.6 |
-| 100 Mandarin sentences | 0.7 and 2.4 (two sets of recordings) | 3.9 |
-| 100 code-switched sentences | not measured | 1.6 |
-
-So the step changes one sentence in four to fourteen, and 0.3 to 0.6 % of all samples. `info['chunks'][k]['pitch_slowed']`
-lists where chunk `k` was changed (seconds, semitones). The step takes about 20 ms per second of audio on one CPU core.
-`Engine(pitch_speed=0)` (command line `--pitch-speed 0`) leaves the waveform as rendered. No listening test has been made.
 
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
@@ -121,10 +114,8 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
-floating-point rounding (< 1e-4), except where the pitch is repaired. At a pitch break `synth()` draws the noise on both
-sides of it again, the stream only the noise of the block it is about to send. A jump inside a vowel is slowed down by the same
-rule, but the cycles can be cut at another place, and a stretch that reaches over the end of a block leaves with the next
-one (1 to 2 % of the blocks, at most 0.11 s of audio in our test). In 30 English sentences streamed with `block=20`
+floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
+again, the stream only the noise of the block it is about to send. In 30 English sentences streamed with `block=20`
 (0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech without the repair and none with it. 6 % of the blocks were
 rendered more than once. Such a block takes 2 to 4 times as long to make. Whether it is still ready in time for live
 playback has not been measured. Use a longer `block` or `pitch_retries=1` when the machine has little time to spare.
