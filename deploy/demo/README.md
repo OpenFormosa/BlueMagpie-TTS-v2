@@ -72,6 +72,9 @@ TTS_DEMO_URL=http://127.0.0.1:8765 pytest deploy/demo/tests
 
 # 在主機上確認文字、錄音與聲音不落地，紀錄裡沒有 IP（strace 需要 root）
 sudo python3 deploy/demo/tests/no_disk_writes.py --pid auto
+
+# 在主機上用真的模型逐項試功能，並量時間（約 30 秒，錄音是它自己合成的）
+PYTHONDONTWRITEBYTECODE=1 /opt/bluemagpie-tts-demo/venv/bin/python deploy/demo/tests/check_features.py http://127.0.0.1:8002
 ```
 
-每次改部署都要在主機上跑一次 `no_disk_writes.py`。
+每次改部署都要在主機上跑一次 `no_disk_writes.py` 和 `check_features.py`。
