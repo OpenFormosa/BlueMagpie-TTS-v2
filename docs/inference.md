@@ -81,8 +81,10 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
     play(block)                      # float32 blocks at 16 kHz
 ```
 
-Concatenated, the blocks equal the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
-`synth_stream`, because self-anchoring needs a whole first chunk before the first sample), up to floating-point rounding (< 1e-4).
+Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
+`synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
+floating-point rounding (< 1e-4). Each block is watermarked together with the audio around it, so the stream carries the
+watermark of the whole clip (samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
 
 ### Voices
 
