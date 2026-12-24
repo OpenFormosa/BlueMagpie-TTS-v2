@@ -11,9 +11,12 @@ Cloudflare's WAF, rate limiting and Turnstile sit in front of it.
 Every setting is an environment variable (see deploy/demo/demo.env.example). TTS_FAKE=1 swaps the model for a stub
 so the queue, limits and web page can be tested on any machine.
 
-Visitors type text and pick a voice made from a written description. There is no upload and no voice cloning.
-Text and audio are never written to disk: the request is read into memory, the audio is made in memory and kept
-there for 10 minutes so the visitor can play and download it, then dropped. tests/no_disk_writes.py checks this.
+Visitors type text and pick a voice: a preset, a random one, one made from a written description, or a clone of a short
+recording, for which they must confirm that the speaker agreed. What a request may contain, and how it becomes a call of
+the engine, is in synthesis.py, which the Hugging Face Space (deploy/space) uses too.
+Text, recordings and audio are never written to disk: the request is read into memory, a recording is dropped as soon as
+its job ends, and the audio is kept in memory for 10 minutes so the visitor can play and download it, then dropped.
+tests/no_disk_writes.py checks this.
 Every waveform is watermarked inside the engine. A model process whose output lacks the watermark is stopped and
 nothing is served from it (fail closed).
 """
@@ -36,7 +39,7 @@ logging.getLogger('uvicorn.access').disabled = True
 logging.getLogger('uvicorn.error').setLevel(logging.WARNING)
 
 import asyncio
-import io
+import contextlib
 import json
 import math
 import multiprocessing as mp
@@ -45,8 +48,6 @@ import re
 import secrets
 import threading
 import time
-import unicodedata
-import wave
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,6 +58,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.requests import ClientDisconnect
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from synthesis import MESSAGES, SR, Limits, Reject, classify, parse_request, prepare, public_config, run, scrub, wav
 
 # Compiled GPU kernels would be cached as files; keep them in memory (see the BlackBear-ASR demo README).
 os.environ.setdefault('CUDA_CACHE_DISABLE', '1')
@@ -93,11 +96,13 @@ class Settings:
     threads: int = int(_env('TTS_THREADS', '10'))              # CPU threads per model process when device is cpu
     gpu_mem_gb: float = float(_env('TTS_GPU_MEM_GB', '6'))      # most GPU memory one model process may take (0 = no cap)
     workers: int = int(_env('TTS_WORKERS', '1'))               # model processes (about 5.3 GB of GPU memory each)
-    max_chars: int = int(_env('TTS_MAX_CHARS', '200'))         # longest text, markup included
+    max_chars: int = int(_env('TTS_MAX_CHARS', '200'))         # most spoken characters (markup not counted)
+    max_raw: int = int(_env('TTS_MAX_RAW', '600'))             # longest text, markup included
     max_desc: int = int(_env('TTS_MAX_DESC', '80'))            # longest voice description
+    max_ref: float = float(_env('TTS_MAX_REF', '15'))          # longest recording to clone a voice from, in seconds
     queue_max: int = int(_env('TTS_QUEUE_MAX', '30'))
     ip_active: int = int(_env('TTS_IP_ACTIVE', '1'))
-    ip_per_hour: int = int(_env('TTS_IP_PER_HOUR', '30'))
+    ip_per_hour: int = int(_env('TTS_IP_PER_HOUR', '60'))
     turnstile_secret: str = _env('TTS_TURNSTILE_SECRET', '')
     turnstile_sitekey: str = _env('TTS_TURNSTILE_SITEKEY', '')
     allowed_origins: list[str] = field(default_factory=lambda: [o for o in _env(
@@ -109,94 +114,12 @@ class Settings:
     fake: bool = _env('TTS_FAKE', '0') == '1'
     job_timeout: float = float(_env('TTS_JOB_TIMEOUT', '180'))
 
+    def limits(self) -> Limits:
+        return Limits(self.max_chars, self.max_raw, self.max_desc, self.max_ref)
+
 
 S = Settings()
-SR = 16000
-NAN_TAG = '[台語]'
-RATE_MIN, RATE_MAX = 0.75, 1.6
-MAX_SPAN, MAX_CUE = 10.0, 60.0          # seconds: longest {1.0s} pause or [..]{2.5s} span; latest {@12s} cue
-# Voices made from a written description. Each preset voice is fixed once at start-up from the same sentence,
-# description and seed as the description samples in the release post. No voice belongs to a real person.
-PRESETS = [
-    {'id': 'bright', 'label': '明亮播報', 'description': '聲音明亮、咬字清楚、播報式語調'},
-    {'id': 'lively', 'label': '活潑輕快', 'description': '活潑輕快、語速偏快、帶點笑意'},
-    {'id': 'calm', 'label': '嚴肅低沉', 'description': '嚴肅低沉、語速緩慢'},
-]
-PRESET_TEXT, PRESET_SEED = '歡迎收聽今天的節目。', 2026
-VOICES = {p['id'] for p in PRESETS} | {'random', 'custom'}
-WARM_UP = ['出門的時候記得順便把垃圾拿去丟。', '這個 model 的 learning rate 要調小一點。', '臺北 101 一共有 101 層樓。',
-           NAN_TAG + '逐家好，今仔日欲來講機器學習。', '我想一想，{1.0s}好吧，[就這樣決定了]{2.5s}。', '[我]{重重}沒有說他偷了我的錢。']
-END_PUNCT = tuple('。！？!?，,；;：:、…')
-MESSAGES = {
-    'markup': '有些字或標記讀不懂。請檢查 [ ] 和 { } 的寫法，或換個說法再試。',
-    'oom': '這段太長了，請分成短一點的段落再試。',
-    'watermark': '暫停提供合成：浮水印沒有正常加上。我們會盡快修好。',
-    'error': '合成時發生錯誤，請再試一次。',
-}
-
-
-# ---------------------------------------------------------------------------------------------- visitor input
-class Reject(ValueError):
-    """A request we refuse, with the message the visitor sees."""
-
-
-def clean_text(raw, max_chars: int) -> str:
-    """Visitor text -> one line for the engine. Control characters out, line breaks become commas."""
-    s = ''.join(ch for ch in str(raw) if ch in '\n\r\t' or unicodedata.category(ch)[0] != 'C')
-    out = ''
-    for line in re.split(r'[\r\n]+', s):
-        line = re.sub(r'[ \t]+', ' ', line).strip()
-        if not line:
-            continue
-        if out and not out.endswith(END_PUNCT):
-            out += '，'
-        out += line
-    if not out:
-        raise Reject('請先輸入文字。')
-    if len(out) > max_chars:
-        raise Reject(f'試用版一次最多 {max_chars} 個字，請分段再試。')
-    for m in re.finditer(r'\{([^{}]*)\}', out):
-        t = re.fullmatch(r'(@)?(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?s', re.sub(r'\s+', '', m.group(1)))
-        if not t:
-            continue
-        longest = max(float(x) for x in t.group(2, 3) if x)
-        if t.group(1) and longest > MAX_CUE:
-            raise Reject(f'時間點標記最多到 {MAX_CUE:g} 秒。')
-        if not t.group(1) and longest > MAX_SPAN:
-            raise Reject(f'停頓和指定長度最多 {MAX_SPAN:g} 秒。')
-    return out
-
-
-def clean_description(raw, max_desc: int) -> str:
-    s = ''.join(ch for ch in str(raw) if unicodedata.category(ch)[0] != 'C')
-    s = re.sub(r'\s+', ' ', re.sub(r'[\[\]{}<>]', '', s)).strip()
-    if not s:
-        raise Reject('請先寫一句聲音描述，例如「聲音溫和、說故事的語氣」。')
-    if len(s) > max_desc:
-        raise Reject(f'聲音描述最多 {max_desc} 個字。')
-    return s
-
-
-def parse_request(meta: dict, s: Settings) -> dict:
-    """The JSON the page sends -> job parameters. Raises Reject."""
-    text = clean_text(meta.get('text', ''), s.max_chars)
-    lang = str(meta.get('lang', 'zh'))
-    voice = str(meta.get('voice', PRESETS[0]['id']))
-    if lang not in ('zh', 'nan') or voice not in VOICES:
-        raise Reject('參數不正確，請重新整理頁面再試。')
-    description = clean_description(meta.get('description', ''), s.max_desc) if voice == 'custom' else ''
-    try:
-        seed = int(meta.get('seed', 0))
-        rate = float(meta.get('rate', 1.0))
-    except (TypeError, ValueError, OverflowError):
-        raise Reject('參數不正確，請重新整理頁面再試。')
-    if not 0 <= seed < 2 ** 31:
-        raise Reject('種子要是 0 到 2147483647 之間的整數。')
-    if not (RATE_MIN <= rate <= RATE_MAX):           # also refuses NaN
-        raise Reject(f'語速要在 {RATE_MIN:g} 到 {RATE_MAX:g} 之間。')
-    if lang == 'nan' and not text.startswith(NAN_TAG):
-        text = NAN_TAG + text
-    return {'text': text, 'lang': lang, 'voice': voice, 'description': description, 'seed': seed, 'rate': round(rate, 2)}
+WAV_HEADER = len(wav(b''))               # bytes before the first sample in a finished WAV
 
 
 # ---------------------------------------------------------------------------------------------- model processes
@@ -211,44 +134,14 @@ def _die_with_parent() -> None:
         pass
 
 
-def to_wav(y) -> bytes:
-    """float waveform at 16 kHz -> 16-bit mono WAV bytes, in memory."""
-    import numpy as np
-    pcm = np.round(np.clip(np.asarray(y, np.float32), -1., 1.) * 32767.).astype('<i2').tobytes()
-    buf = io.BytesIO()
-    with wave.open(buf, 'wb') as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm)
-    return buf.getvalue()
-
-
-class MarkupError(ValueError):
-    """The stub's stand-in for control.MarkupError."""
-
-
-class FakeEngine:
-    """Stands in for the model (TTS_FAKE=1): a tone whose length follows the text, so tests need no weights."""
-
-    def synth(self, text, seed=0, rate=1.0, description=None, voice=None, no_reference='anchor'):
-        import numpy as np
-        if '__fail__' in text:
-            raise RuntimeError('stub failure')
-        if '__markup__' in text:
-            raise MarkupError('stub cannot read this')
-        n = int(SR * min(20., .5 + .1 * len(text)) / rate)
-        t = np.arange(n, dtype=np.float32) / SR
-        y = (.1 * np.sin(2 * np.pi * (220 + 30 * (seed % 8)) * t)).astype(np.float32)
-        info = {'seconds': n / SR, 'voice': None, 'watermark': {}}
-        if text.startswith(NAN_TAG):
-            info['tw_text'] = text[len(NAN_TAG):] + '（測試）'
-        if '__nowm__' in text:
-            info.pop('watermark')
-        return y, info
-
-
 def load_engine(cfg: dict):
     """The engine and the preset voices. Raises if the engine is not usable (for example, no watermark)."""
     if cfg['fake']:
-        return FakeEngine(), {p['id']: (p['description'], None) for p in PRESETS}
+        from fake_engine import FakeEngine
+        eng = FakeEngine(delay=0.)
+        voices = prepare(eng, warm_up=False)
+        eng.delay = .3
+        return eng, voices
     import torch
     dev = 'cuda:0' if cfg['device'] == 'cuda' else cfg['device']      # the engine needs a device index
     if dev == 'cpu':
@@ -258,41 +151,16 @@ def load_engine(cfg: dict):
         torch.cuda.set_per_process_memory_fraction(min(1., cfg['gpu_mem_gb'] * 2 ** 30 / total), idx)
     torch.set_grad_enabled(False)
     sys.path.insert(0, str(Path(cfg['code']) / 'renderer-v5'))
-    from engine import Engine          # importing engine.py installs the watermark on Engine.synth
-
-    def checked(*a, **k):
-        y, info = eng.synth(*a, **k)
-        if 'watermark' not in info:
-            raise RuntimeError('the engine returned audio without the watermark')
-        return y, info
-
+    from engine import Engine          # importing engine.py installs the watermark on Engine.synth and Engine.synth_stream
     eng = Engine(device=dev)
-    voices = {}
     with torch.inference_mode():
-        for p in PRESETS:
-            _, info = checked(PRESET_TEXT, description=p['description'], seed=PRESET_SEED)
-            voices[p['id']] = (p['description'], info['voice'])
-        if cfg['warmup']:
-            desc, emb = voices[PRESETS[0]['id']]
-            for text in WARM_UP:                   # every path once: Mandarin, code-switch, numbers, Taiwanese, timing, stress
-                checked(text, description=desc, voice=emb, seed=0)
-            checked(WARM_UP[0], no_reference='prior', seed=1)
-            checked(WARM_UP[0], description='聲音溫和、說故事的語氣', seed=1)
-    return eng, voices
-
-
-def classify(e: Exception) -> tuple[str, str]:
-    """An engine exception -> (kind, detail for the visitor). Details only for markup problems in their own text."""
-    name, msg = type(e).__name__, str(e)
-    if name in ('MarkupError', 'Unsupported'):
-        return 'markup', msg[:200]
-    if name == 'OutOfMemoryError' or 'out of memory' in msg.lower():
-        return 'oom', ''
-    return 'error', ''
+        return eng, prepare(eng, warm_up=cfg['warmup'])
 
 
 def worker_main(idx: int, tasks, results, cfg: dict) -> None:
-    """One model copy. Reads (job_id, params); answers ('done' | 'error', idx, job_id, payload, seconds)."""
+    """One model copy. Reads (job_id, params); answers ('chunk' | 'done' | 'error', idx, job_id, payload, seconds).
+
+    A streamed job sends its audio as 'chunk' messages while it is made; 'done' always carries the whole WAV."""
     _die_with_parent()
     try:
         eng, voices = load_engine(cfg)
@@ -307,38 +175,36 @@ def worker_main(idx: int, tasks, results, cfg: dict) -> None:
         job_id, p = item
         t0 = time.monotonic()
         try:
-            kw = {'seed': p['seed'], 'rate': p['rate']}
-            if p['voice'] in voices:
-                kw['description'], kw['voice'] = voices[p['voice']]
-            elif p['voice'] == 'random':
-                kw['no_reference'] = 'prior'
-            else:
-                kw['description'] = p['description']
             if cfg['fake']:
-                time.sleep(float(p.get('fake_delay', .3)))
-                y, info = eng.synth(p['text'], **kw)
+                eng.delay = p.get('fake_delay', .3)
+                mode = contextlib.nullcontext()
             else:
                 import torch
-                with torch.inference_mode():
-                    y, info = eng.synth(p['text'], **kw)
-            if 'watermark' not in info:                       # fail closed: this process stops and serves nothing more
-                results.put(('error', idx, job_id, ('watermark', ''), time.monotonic() - t0))
-                return
-            meta = {'duration': round(len(y) / SR, 2)}
-            shown = p['text'][len(NAN_TAG):] if p['text'].startswith(NAN_TAG) else p['text']
-            if info.get('tw_text') and info['tw_text'] != shown:
-                meta['tw_text'] = str(info['tw_text'])[:400]   # the Taiwanese text the engine actually read
-            wav = to_wav(y)
-            del y, info
-            results.put(('done', idx, job_id, (meta, wav), time.monotonic() - t0))
+                mode = torch.inference_mode()
+            pcm, facts = bytearray(), {}
+            with mode:
+                for kind, value in run(eng, voices, p):
+                    if kind == 'done':
+                        facts = value
+                        continue
+                    pcm += value
+                    if p['stream']:
+                        results.put(('chunk', idx, job_id, value, time.monotonic() - t0))
+            results.put(('done', idx, job_id, (facts, wav(bytes(pcm))), time.monotonic() - t0))
+            del pcm, value
         except Exception as e:  # keep the process alive; one bad request must not take a model copy down
+            kind = classify(e)
+            results.put(('error', idx, job_id, kind, time.monotonic() - t0))
+            if kind[0] == 'watermark':                        # fail closed: this process stops and serves nothing more
+                return
             if not cfg['fake'] and cfg['device'] != 'cpu':
                 try:
                     import torch
                     torch.cuda.empty_cache()
                 except Exception:
                     pass
-            results.put(('error', idx, job_id, classify(e), time.monotonic() - t0))
+        finally:
+            del item, p
 
 
 @dataclass
@@ -349,24 +215,39 @@ class Job:
     created: float = field(default_factory=time.monotonic)
     status: str = 'queued'            # queued | running | done | error | cancelled
     result: dict | None = None
-    audio: bytes = b''
+    audio: bytes = b''                # the finished WAV
+    pcm: bytearray = field(default_factory=bytearray)      # a streamed job: the audio so far, until the WAV is there
+    first_audio: float | None = None  # a streamed job: seconds from its start to its first audio
     error: str | None = None
     detail: str = ''
     worker: int | None = None
     started: float | None = None
     finished: float | None = None
 
+    def pcm_after(self, n: int) -> bytes:
+        """A streamed job: the 16-bit samples made so far, without the first n bytes."""
+        return self.audio[WAV_HEADER + n:] if self.audio else bytes(self.pcm[n:])
+
+    def close(self, status: str, error: str | None = None, detail: str = '') -> None:
+        """The job has ended: keep its result, forget what the visitor sent."""
+        self.status, self.error, self.detail, self.finished = status, error, detail, time.monotonic()
+        self.params, self.pcm = scrub(self.params), bytearray()
+
 
 class Changes:
+    """Wakes the WebSockets when a job changes. Take `event` before looking at the job, then wait for that event: a change
+    that happens while the news is being sent is then never missed."""
+
     def __init__(self):
-        self._ev = asyncio.Event()
+        self.event = asyncio.Event()
 
     def notify(self):
-        self._ev.set(); self._ev = asyncio.Event()
+        self.event.set(); self.event = asyncio.Event()
 
-    async def wait(self, timeout: float) -> None:
+    @staticmethod
+    async def wait(event: asyncio.Event, timeout: float) -> None:
         try:
-            await asyncio.wait_for(self._ev.wait(), timeout)
+            await asyncio.wait_for(event.wait(), timeout)
         except asyncio.TimeoutError:
             pass
 
@@ -387,7 +268,7 @@ class Pool:
         gpu = s.device != 'cpu'
         self.sec_base = .3 if s.fake else 1. if gpu else 4.          # seconds per job, plus seconds per character
         self.sec_per_char = .01 if s.fake else .04 if gpu else .2
-        self.counts = {'done': 0, 'error': 0, 'audio_seconds': 0.}
+        self.counts = {'done': 0, 'error': 0, 'clone': 0, 'stream': 0, 'audio_seconds': 0.}
         self.fatal: str | None = None
         self.fails: list[int] = []
         self.respawn_at: list[float] = []
@@ -427,7 +308,7 @@ class Pool:
             self.loop.call_soon_threadsafe(self._on_result, msg)
 
     def estimate(self, job: Job) -> float:
-        return max(1., self.sec_base + self.sec_per_char * len(job.params['text']))
+        return max(1., self.sec_base + self.sec_per_char * job.params['chars'])
 
     def _on_result(self, msg):
         kind, idx, job_id, out, secs = msg
@@ -436,6 +317,13 @@ class Pool:
         elif kind == 'fatal':
             self.fatal = out
             print(f'model process {idx} could not start: {out}', file=sys.stderr, flush=True)
+        elif kind == 'chunk':
+            job = self.running.get(idx)
+            if job is not None and job.id == job_id:
+                job.first_audio = secs if job.first_audio is None else job.first_audio
+                job.pcm += out
+                self.changes.notify()
+            return
         else:
             job = self.running.pop(idx, None)
             if kind == 'error' and out[0] == 'watermark':
@@ -444,19 +332,17 @@ class Pool:
             else:
                 self.idle.add(idx)
             if job is not None and job.id == job_id:
-                job.finished = time.monotonic()
+                chars = job.params['chars']
                 if kind == 'done':
-                    meta, wav = out
-                    job.status, job.result, job.audio = 'done', meta, wav
-                    self.counts['done'] += 1; self.counts['audio_seconds'] += meta['duration']
-                    per_char = max(0., secs - self.sec_base) / max(1, len(job.params['text']))
-                    self.sec_per_char = .8 * self.sec_per_char + .2 * per_char
+                    job.result, job.audio = out
+                    job.close('done')
+                    self.counts['done'] += 1; self.counts['audio_seconds'] += job.result['duration']
+                    self.counts['clone'] += job.params['voice'] == 'clone'; self.counts['stream'] += job.params['stream']
+                    self.sec_per_char = .8 * self.sec_per_char + .2 * max(0., secs - self.sec_base) / max(1, chars)
                     self._trim_audio()
                 else:
-                    job.status, job.error = 'error', MESSAGES.get(out[0], MESSAGES['error'])
-                    job.detail = out[1] if out[0] == 'markup' else ''
+                    job.close('error', MESSAGES[out[0]], out[1])
                     self.counts['error'] += 1
-                job.params = dict(job.params, text='', description='') | {'chars': len(job.params['text'])}
         self._dispatch()
 
     def _trim_audio(self):
@@ -484,9 +370,7 @@ class Pool:
                     self.ready.discard(i); self.idle.discard(i)
                     if job is not None:
                         self.running.pop(i, None)
-                        job.status, job.finished = 'error', now
-                        job.error = '這次合成太久了，請縮短文字再試。' if hung else MESSAGES['error']
-                        job.params = dict(job.params, text='', description='')
+                        job.close('error', '這次合成太久了，請縮短文字再試。' if hung else MESSAGES['error'])
                     self.procs[i] = None
                     self.fails[i] += 1
                     self.respawn_at[i] = now + min(600., 5. * 2 ** min(self.fails[i] - 1, 7))
@@ -532,8 +416,7 @@ class Pool:
     def cancel(self, job_id: str):
         job = self.jobs.get(job_id)
         if job is not None and job.status == 'queued':
-            job.status, job.finished = 'cancelled', time.monotonic()
-            job.params = dict(job.params, text='', description='')
+            job.close('cancelled')
             self.changes.notify()
 
     def ahead(self, job: Job) -> tuple[int, float]:
@@ -559,6 +442,7 @@ class Pool:
             d.update(eta=round(max(1., self.estimate(job) - (time.monotonic() - (job.started or time.monotonic())))))
         elif job.status == 'done':
             d.update(seconds=round((job.finished or 0) - (job.started or 0), 2), audio=f'/api/jobs/{job.id}/audio',
+                     **({'first_audio': round(job.first_audio, 2)} if job.first_audio is not None else {}),
                      **(job.result or {}))
         elif job.status == 'error':
             d.update(message=job.error, **({'detail': job.detail} if job.detail else {}))
@@ -576,7 +460,8 @@ pool = Pool(S)
 app = FastAPI(title='BlueMagpie-TTS V2 demo', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=S.allowed_origins, allow_methods=['GET', 'POST'], allow_headers=['*'])
 
-MAX_BODY = 16 * 1024
+MAX_BODY = S.limits().max_body()              # a recording of the longest length fits
+TOO_BIG = '送出的內容太大了。錄音請剪短一點，文字請分段再試。'
 
 
 @app.on_event('startup')
@@ -594,11 +479,11 @@ async def _shutdown():
 async def _limits(request: Request, call_next):
     cl = request.headers.get('content-length')
     if cl is not None and cl.isdigit() and int(cl) > MAX_BODY:
-        return JSONResponse({'detail': '文字太長了。'}, status_code=413)
+        return JSONResponse({'detail': TOO_BIG}, status_code=413)
     resp = await call_next(request)
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    resp.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    resp.headers['Permissions-Policy'] = 'camera=(), microphone=(self), geolocation=()'      # for the voice-cloning recorder
     return resp
 
 
@@ -625,10 +510,8 @@ async def verify_turnstile(token: str, ip: str) -> bool:
 
 @app.get('/api/config')
 async def config():
-    return {'turnstileSiteKey': S.turnstile_sitekey, 'gaId': S.ga_id, 'maxChars': S.max_chars, 'maxDesc': S.max_desc,
-            'rate': [RATE_MIN, RATE_MAX], 'voices': [{'id': p['id'], 'label': p['label'], 'description': p['description']}
-                                                     for p in PRESETS],
-            'hardware': 'cpu' if S.device == 'cpu' else 'gpu'}
+    return {'turnstileSiteKey': S.turnstile_sitekey, 'gaId': S.ga_id, 'hardware': 'cpu' if S.device == 'cpu' else 'gpu',
+            **public_config(S.limits())}
 
 
 @app.get('/api/status')
@@ -638,15 +521,14 @@ async def status():
 
 async def read_body(request: Request, limit: int) -> bytearray:
     """Raw body into memory, stopped as soon as it passes `limit`."""
-    too_big = '文字太長了。'
     cl = request.headers.get('content-length')
     if cl is not None and (not cl.isdigit() or int(cl) > limit):
-        raise HTTPException(413, too_big)
+        raise HTTPException(413, TOO_BIG)
     buf = bytearray()
     try:
         async for chunk in request.stream():
             if len(buf) + len(chunk) > limit:
-                raise HTTPException(413, too_big)
+                raise HTTPException(413, TOO_BIG)
             buf += chunk
     except ClientDisconnect:
         raise HTTPException(400, '連線中斷了，請再試一次。')
@@ -655,7 +537,7 @@ async def read_body(request: Request, limit: int) -> bytearray:
 
 @app.post('/api/jobs')
 async def create_job(request: Request):
-    """Body: JSON {text, lang (zh | nan), voice (a preset id | random | custom), description, seed, rate, turnstile}."""
+    """Body: JSON with the fields of synthesis.parse_request (text, lang, voice, description, seed, rate, ...) and turnstile."""
     ip = client_ip(request.headers, request.client.host if request.client else '?')
     body = await read_body(request, MAX_BODY)
     try:
@@ -665,15 +547,17 @@ async def create_job(request: Request):
         raise HTTPException(400, '參數不正確，請重新整理頁面再試。')
     del body
     try:
-        params = parse_request(meta, S)
+        params = parse_request(meta, S.limits())
     except Reject as e:
         raise HTTPException(400, str(e))
     if S.fake and 'fake_delay' in meta:
         params['fake_delay'] = float(meta['fake_delay'])
+    token = str(meta.get('turnstile', ''))
+    del meta
     refused = pool.admit(ip)
     if refused:
         raise HTTPException(*refused)
-    if not await verify_turnstile(str(meta.get('turnstile', '')), ip):
+    if not await verify_turnstile(token, ip):
         raise HTTPException(403, '安全驗證沒有通過，請重新整理頁面再試。')
     job = Job(id=secrets.token_urlsafe(12), ip=ip, params=params)
     pool.submit(job)
@@ -718,8 +602,10 @@ async def cancel_job(job_id: str):
 
 @app.websocket('/api/jobs/{job_id}/ws')
 async def job_ws(ws: WebSocket, job_id: str):
+    """JSON messages with the state of the job. A streamed job also sends its audio while it is made: binary messages, 16 kHz
+    mono 16-bit samples, all of them before the 'done' message."""
     origin = ws.headers.get('origin')
-    if origin and S.allowed_origins and origin not in S.allowed_origins and origin != f'https://{ws.headers.get("host")}':
+    if origin and origin not in S.allowed_origins and origin.partition('://')[2] != ws.headers.get('host'):     # the page itself is always allowed
         await ws.close(code=1008); return
     await ws.accept()
     job = pool.jobs.get(job_id)
@@ -738,17 +624,19 @@ async def job_ws(ws: WebSocket, job_id: str):
             pass
 
     reader = asyncio.create_task(read_client())
-    last = None
+    last, sent, streamed = None, 0, job.params['stream']
     try:
         while not reader.done():
-            snap = pool.snapshot(job)
+            changed, snap, audio = pool.changes.event, pool.snapshot(job), job.pcm_after(sent) if streamed else b''
+            if audio:
+                await ws.send_bytes(audio); sent += len(audio)
             if snap != last:
                 await ws.send_json(snap); last = snap
-            else:
+            elif not audio:
                 await ws.send_json({'type': 'ping'})      # Cloudflare drops idle WebSockets after about 100 s
-            if job.status in ('done', 'error', 'cancelled'):
+            if snap['status'] in ('done', 'error', 'cancelled'):
                 break
-            await pool.changes.wait(20)
+            await pool.changes.wait(changed, 20)
     except Exception:
         pass
     finally:
@@ -771,6 +659,7 @@ async def metrics():
     st, c = pool.status(), pool.counts
     rows = [('workers_ready', st['ready']), ('jobs_waiting', st['waiting']), ('jobs_running', st['running']),
             ('jobs_done_total', c['done']), ('jobs_failed_total', c['error']),
+            ('jobs_cloned_total', c['clone']), ('jobs_streamed_total', c['stream']),
             ('audio_seconds_total', round(c['audio_seconds'], 1)), ('seconds_per_char', round(pool.sec_per_char, 4))]
     return Response(''.join(f'bluemagpie_tts_demo_{k} {v}\n' for k, v in rows), media_type='text/plain; version=0.0.4')
 
