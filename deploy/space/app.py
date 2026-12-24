@@ -33,6 +33,7 @@ import contextlib  # noqa: E402
 import json  # noqa: E402
 import subprocess  # noqa: E402
 import time  # noqa: E402
+import traceback  # noqa: E402
 from collections.abc import Iterator  # noqa: E402
 
 import torch  # noqa: E402
@@ -164,9 +165,10 @@ def after_fork() -> None:
 
 
 def gpu_seconds(p: dict, voices) -> int:
-    """GPU time to reserve. ZeroGPU charges what is used, but stops a request at this limit, so leave room for a rough voice:
-    a chunk whose pitch breaks is rendered up to 7 times (engine.PITCH_RETRIES)."""
-    return min(75, 25 + p['chars'] // 5 + int(p['duration'] or 0) // 4)
+    """GPU time to reserve. ZeroGPU charges what is used, but stops a request at this limit and turns a visitor away who has less
+    than this left. A sentence takes 1-2 s. The room is for a rough voice, because a chunk whose pitch breaks is rendered up to
+    7 times (engine.PITCH_RETRIES), and for the first request, which also makes the preset voices."""
+    return min(60, (10 if voices else 20) + p['chars'] // 8 + int(p['duration'] or 0) // 4)
 
 
 @spaces.GPU(duration=gpu_seconds)
@@ -178,13 +180,24 @@ def on_gpu(p: dict, voices: dict | None):
             voices = prepare(ENG, warm_up=False)         # voices is drawn on the GPU, so that they are those of the website
             yield 'voices', voices
         t0, first = time.monotonic(), None
-        for kind, value in run(ENG, voices, p):
-            took = round(time.monotonic() - t0, 2)
-            if kind == 'audio':
-                first = took if first is None else first
-                yield kind, value
-            else:
-                yield kind, {**value, 'seconds': took, **({'first_audio': first} if p['stream'] else {})}
+        try:
+            for kind, value in run(ENG, voices, p):
+                took = round(time.monotonic() - t0, 2)
+                if kind == 'audio':
+                    first = took if first is None else first
+                    yield kind, value
+                else:
+                    yield kind, {**value, 'seconds': took, **({'first_audio': first} if p['stream'] else {})}
+        except Exception as e:
+            key, detail = classify(e)
+            if key == 'markup':                          # their text cannot be read: a normal outcome
+                yield 'error', (MESSAGES[key], detail)
+                return
+            # ZeroGPU ends this process and prints the error to the log of the Space, so say where it was, never the message:
+            # that can hold the visitor's text.
+            where = ''.join(traceback.format_tb(e.__traceback__))
+            raise (NoWatermark if key == 'watermark' else RuntimeError)(
+                f'{"out of memory, " if key == "oom" else ""}{type(e).__name__} at\n{where}') from None
 
 
 def explain(e: Exception) -> tuple[str, str]:
@@ -234,11 +247,15 @@ def synthesize(request: str) -> Iterator[str]:
                 VOICES = value
             elif kind == 'audio':
                 yield json.dumps({'audio': base64.b64encode(value).decode()})
+            elif kind == 'error':
+                yield state('error', message=value[0], detail=value[1])
             else:
                 yield state('done', **value)
     except Reject as e:
         yield state('error', message=str(e))
     except Exception as e:
+        if type(e).__name__.startswith('ZeroGPU'):       # such as how many seconds were asked for and how many were left
+            print(f'{type(e).__name__}: {e}', flush=True)
         message, detail = explain(e)
         if message == MESSAGES['watermark']:             # fail closed: nothing more is served until the Space is restarted
             DOWN = True
