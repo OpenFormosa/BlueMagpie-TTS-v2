@@ -25,12 +25,28 @@ Two sets of sentences written for the release test. None of them was used in tra
 
 | Test | Result | 95 % CI |
 |---|---:|---|
-| Taiwan Mandarin, character error rate | 1.33 % | 0.94 to 1.79 % |
-| Same sentences at 0.75× speed | 1.71 % | |
-| Same sentences at 1.6× speed | 9.57 % | |
-| Code-switching, error rate | 3.01 % | 1.80 to 4.31 % |
-| Code-switching, English-word accuracy | 87.7 % | 82.1 to 93.0 % |
-| Voice cloning, speaker similarity (100 outputs) | 0.581 | 0.562 to 0.601 |
+| Taiwan Mandarin, character error rate | 1.03 % | 0.73 to 1.37 % |
+| Same sentences, `rate=0.75` (measured speed 0.76×) | 1.18 % | 0.82 to 1.57 % |
+| Same sentences, `rate=1.6` (measured speed 1.52×) | 1.79 % | 1.35 to 2.26 % |
+| Code-switching, error rate | 3.37 % | 2.02 to 4.82 % |
+| Code-switching, English-word accuracy | 89.0 % | 83.9 to 93.7 % |
+| Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.580 to 0.638 |
+
+Measured on 2026-12-24 with the weights of that date, on a Mac with `Engine(device='mps', mlx=True)`; the starting noise
+depends on the device, so other machines give slightly different numbers. Measured speed is the total length at rate 1
+divided by the total length at that rate. Results published before this date came from the earlier weights on another
+machine. In that release `rate` was also applied twice with the default voice, so its "1.6×" was about 2× and the two
+speed rows cannot be compared.
+
+The new weights against the earlier ones, on the same machine with the same sentences and seeds
+([UTMOS](https://github.com/sarulab-speech/UTMOS22), an automatic naturalness score from 1 to 5):
+
+| Test | Earlier | 2026-12-24 | Difference, 95 % CI |
+|---|---:|---:|---|
+| UTMOS, Taiwan Mandarin (300) | 3.43 | 3.66 | +0.18 to +0.27 |
+| UTMOS, code-switching (100) | 3.34 | 3.68 | +0.27 to +0.42 |
+| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | −0.30 to +0.28 points |
+| Code-switching, error rate | 4.01 % | 3.37 % | −1.99 to +0.83 points |
 
 Every error rate also counts the recognizer's own mistakes. The most common errors in this run were homophones
 (她 / 他) and hyphenated English words such as Wi-Fi, which the recognizer writes differently from the reference.
