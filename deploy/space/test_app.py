@@ -46,6 +46,7 @@ def test_refusals_and_errors():
         assert json.loads(list(app.synthesize(raw))[-1])['status'] == 'error'
     quota = type('ZeroGPUQuotaExceeded', (Exception,), {})('no more')
     assert '免費 GPU 時間用完' in app.explain(quota)[0]
+    assert '沒有登入' in app.explain(type(quota)('You have exceeded your ZeroGPU runs limit. Authenticate ...'))[0]
 
 
 def test_the_log_never_shows_the_text(capfd, monkeypatch):

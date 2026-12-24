@@ -15,7 +15,7 @@ BlueMagpie-TTS V2（藍鵲）是說台灣華語、也說台語的語音合成模
 <p align="center"><b>繁體中文</b> · <a href="README.en.md">English</a></p>
 
 <p align="center">
-  <a href="https://tts.openformosa.com/">線上試用</a> · <a href="https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2">模型</a> · <a href="docs/">文件</a> · <a href="https://openformosa.com/community/">社群</a>
+  <a href="https://tts.openformosa.com/">線上試用</a> · <a href="https://huggingface.co/spaces/voidful/BlueMagpie-TTS-v2-Demo">HF 試用頁</a> · <a href="https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2">模型</a> · <a href="docs/">文件</a> · <a href="https://openformosa.com/community/">社群</a>
 </p>
 
 ## 為什麼做這個
