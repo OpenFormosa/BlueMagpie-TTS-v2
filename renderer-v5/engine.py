@@ -100,13 +100,13 @@ EN_STRESS = 'timing'                                         # where the primary
                                                              # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
                                                              # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
                                                              # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
-PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice jumps by more than 3 semitones
-                                                             # in the middle of a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
+PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice suddenly jumps by more than
+                                                             # 3 semitones in a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
 PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
-                                                             # block: a break is only certain when the vowel goes on for 30 ms after it
+                                                             # block: a break is only certain when the vowel goes on for 30 to 40 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
