@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from functools import lru_cache
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import re
@@ -189,12 +190,24 @@ class MandarinFrontend:
             raise UnsupportedInput('G2P_phone_outside_acoustic_inventory', text)
         return pronunciations
 
+    def parts(self, token):
+        """[token], or its pieces between punctuation marks when it cannot be read whole: the tokenizer keeps digit groups with commas
+        (零九五三，六一八，二七四) as one number"""
+        if token in self.dictionary or not any(c in NONLEXICAL_PUNCTUATION for c in token):
+            return [token]
+        try:
+            self.generated(token)
+            return [token]
+        except UnsupportedInput:
+            return [''.join(group) for _, group in itertools.groupby(token, key=NONLEXICAL_PUNCTUATION.__contains__)]
+
     def prepare(self, text):
+        text = text.replace('〇', '零')                       # same length, so the spans still fit the original text
         words, aliases, skipped_punctuation = [], {}, []
         def ordinary(segment, offset):
             spelling, positions = self.normalized(segment)
             cursor = 0
-            for word in self.tokenizer(segment).normalized_text.split():
+            for word in (part for token in self.tokenizer(segment).normalized_text.split() for part in self.parts(token)):
                 normalized, _ = self.normalized(word)
                 if not normalized and all(c in NONLEXICAL_PUNCTUATION for c in unicodedata.normalize('NFKC', word)):
                     skipped_punctuation.append(word)
