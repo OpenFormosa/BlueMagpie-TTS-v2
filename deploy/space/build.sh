@@ -11,7 +11,7 @@ CLIENT_SHA256=e86d42735d752e13a33268039506e277bbb6a172e33fab6ae798db7205f93188
 [ ! -e "$OUT" ] || [ -z "$(ls -A "$OUT")" ] || { echo "$OUT is not empty"; exit 1; }
 mkdir -p "$OUT/engine"
 git -C "$REPO" diff --quiet HEAD -- || { echo "uncommitted changes: commit them first"; exit 1; }
-git -C "$REPO" archive HEAD renderer-v2 renderer-v4 renderer-v5 renderer-v6 nan reading src scripts/install_assets.py LICENSE NOTICE.md | tar -x -C "$OUT/engine"
+git -C "$REPO" archive HEAD decoder nan reading renderer-v2 renderer-v4 renderer-v5 renderer-v6 src scripts/install_assets.py LICENSE NOTICE.md | tar -x -C "$OUT/engine"
 git -C "$REPO" rev-parse HEAD > "$OUT/engine/COMMIT"
 cp "$HERE"/{README.md,app.py,space.js,requirements.txt} "$REPO"/deploy/demo/{synthesis.py,fake_engine.py} "$REPO/deploy/demo/web/index.html" "$OUT/"
 curl -fsSL "https://registry.npmjs.org/@gradio/client/-/client-$CLIENT.tgz" | tar -xzO package/dist/index.min.js > "$OUT/gradio-client.js"

@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -49,6 +50,16 @@ def test_refusals_and_errors():
 
 def test_page():
     assert 'space.js' in app.PAGE and 'zaoseq.com' not in app.PAGE.split('<footer>')[1].split('<script>')[0]
+
+
+def test_built_folder_has_all_the_code(tmp_path):
+    build = subprocess.run(['bash', str(Path(__file__).with_name('build.sh')), str(tmp_path)], capture_output=True, text=True)
+    if 'uncommitted changes' in build.stdout:
+        pytest.skip('build.sh takes the code from the commit; commit first')
+    assert build.returncode == 0, build.stdout + build.stderr
+    code = 'import sys; sys.path.insert(0, sys.argv[1]); import engine; print(engine.__file__)'
+    run = subprocess.run([sys.executable, '-c', code, str(tmp_path / 'engine' / 'renderer-v5')], capture_output=True, text=True, cwd=tmp_path)
+    assert run.returncode == 0 and str(tmp_path) in run.stdout, run.stderr
 
 
 def test_zz_stops_for_good_without_the_watermark():
