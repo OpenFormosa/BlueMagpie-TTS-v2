@@ -85,9 +85,9 @@ Breaks per minute of audio in 93 English sentences with two seeds each (21 minut
 | Jumps within 20 ms | 8.0 | 0.1 | 0.4 |
 
 These rows are counted with the check itself, so they only show what it could not get rid of. An independent count of the
-jumps from Praat's pitch track falls less: from 10.2 to 5.0 per minute, against 2.4 in the recordings of people. It was made
-with an 8-bit copy of the renderer on a CPU. Praat's track shows more places; most of them are next to a consonant, at a
-short gap in the voicing, or close to the 3 semitones.
+jumps in the same clips, from Praat's pitch track (cross-correlation), falls less: from 12.4 to 3.7 per minute, against 2.4
+in the recordings of people. Praat's track shows more places; most of them are next to a consonant, at a short gap in the
+voicing, or close to the 3 semitones.
 
 `info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 30 ms per second
 of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder:
