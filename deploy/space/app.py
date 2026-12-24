@@ -105,21 +105,24 @@ def set_device_ignored():
 @contextlib.contextmanager
 def no_gpu_yet():
     """Run the engine once before there is a GPU, so that everything that is loaded on first use is in memory when the process
-    of a request is forked, and no visitor's GPU time is spent on it. The emulation computes on the CPU. It lacks two things the
-    engine uses: random generators on the GPU, and tensor.to(other tensor). The results are only good for throwing away."""
+    of a request is forked, and no visitor's GPU time is spent on it. The emulation computes on the CPU. It lacks three things the
+    engine uses: random generators on the GPU, tensor.to(other tensor), and is_current_stream_capturing, which transformers asks
+    at every forward. That one starts the real CUDA driver, which then remembers that there is no GPU, and every process forked
+    afterwards fails with "No CUDA GPUs are available". The results are only good for throwing away."""
     if not ZERO:
         yield
         return
-    generator, to = torch.Generator, torch.Tensor.to
+    generator, to, capturing = torch.Generator, torch.Tensor.to, torch.cuda.is_current_stream_capturing
 
     def like(x, *a, **k):
         return to(x, a[0].device, a[0].dtype, *a[1:], **k) if a and isinstance(a[0], torch.Tensor) else to(x, *a, **k)
     torch.Generator, torch.Tensor.to = lambda device=None: generator(), like
+    torch.cuda.is_current_stream_capturing = lambda: False
     try:
         with torch.no_grad():
             yield
     finally:
-        torch.Generator, torch.Tensor.to = generator, to
+        torch.Generator, torch.Tensor.to, torch.cuda.is_current_stream_capturing = generator, to, capturing
 
 
 def load():

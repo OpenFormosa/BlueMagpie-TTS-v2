@@ -65,6 +65,18 @@ def test_weights_come_from_the_mounted_repository(tmp_path, monkeypatch):
     assert os.environ['AF_BUNDLE'] == str(folder) and got == [app.TEXT_LM]
 
 
+def test_loading_does_not_start_the_cuda_driver(monkeypatch):
+    """transformers asks this at every forward. The real answer starts the driver, and then no request gets a GPU."""
+    asked = []
+    monkeypatch.setattr(app, 'ZERO', True)
+    monkeypatch.setattr(app.torch.cuda, 'is_current_stream_capturing', lambda: asked.append(1) or False)
+    from transformers.utils.import_utils import is_cuda_stream_capturing
+    with app.no_gpu_yet():
+        assert is_cuda_stream_capturing() is False and not asked
+    is_cuda_stream_capturing()
+    assert asked
+
+
 def test_page():
     assert 'space.js' in app.PAGE and 'zaoseq.com' not in app.PAGE.split('<footer>')[1].split('<script>')[0]
 
