@@ -15,7 +15,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'src'))
-BUNDLE = Path(os.environ.get('AF_BUNDLE', REPO / 'assets/BlueMagpie-TTS-v2')); TEXT_LM = os.environ.get('AF_TEXT_LM', str(REPO / 'assets/barbet-1b-structured-sft'))
+BUNDLE = Path(os.environ.get('AF_BUNDLE', REPO / 'assets/BlueMagpie-TTS-v2'))
+TEXT_LM = os.environ.get('AF_TEXT_LM', str(BUNDLE / 'text_encoder' if (BUNDLE / 'small.json').exists() else REPO / 'assets/barbet-1b-structured-sft'))      # as renderer-v2/common.py
 SNAPSHOT = Path(__file__).resolve().parent / 'mfa_frontend.py'      # the Mandarin front end of training (pinned dictionary + G2P + pronunciation memo)
 MFA_ROOT = BUNDLE / 'third_party/mfa_mandarin'; PINS = BUNDLE / 'tables/mfa_asset_pins.json'; MEMO = BUNDLE / 'tables/pronunciation_memo.json'
 STATS = BUNDLE / 'tables/pron_stats.json'      # merge of the pron_stats.py outputs (merge_stats.py)

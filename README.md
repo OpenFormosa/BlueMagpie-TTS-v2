@@ -168,7 +168,7 @@ y, info = eng.synth("大家好。", no_reference="prior", seed=3)
 - [精確控制](docs/tutorials/03-control.md)
 - [聲音與授權](docs/tutorials/04-voices.md)
 - [微調](docs/tutorials/05-finetune.md)
-- [標記一覽](docs/markup.md)、[推論參數](docs/inference.md)、[台語](docs/taiwanese.md)
+- [標記一覽](docs/markup.md)、[推論參數](docs/inference.md)、[台語](docs/taiwanese.md)、[縮小版](docs/small.md)
 - [使用報告](docs/USAGE_REPORT.md)：給一般讀者
 
 ## 限制

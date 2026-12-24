@@ -170,7 +170,7 @@ Tutorials are currently in Traditional Chinese.
 - [Precise control](docs/tutorials/03-control.md)
 - [Voices and consent](docs/tutorials/04-voices.md)
 - [Fine-tuning](docs/tutorials/05-finetune.md)
-- [Markup reference](docs/markup.md), [inference parameters](docs/inference.md), [Taigi](docs/taiwanese.md)
+- [Markup reference](docs/markup.md), [inference parameters](docs/inference.md), [Taigi](docs/taiwanese.md), [small bundle](docs/small.md)
 - [Usage report](docs/USAGE_REPORT.md): for general readers
 
 ## Limitations
