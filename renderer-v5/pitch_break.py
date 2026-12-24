@@ -3,16 +3,17 @@
 The flow is causal and has no pitch input, so it can settle on one pitch at the start of a vowel and move to another in the middle of it.
 That is heard as a voice crack.  Engine(pitch_retries=N) looks for such places after rendering a chunk and draws the noise around them again.
 
-A break is a step of more than 3.5 semitones between two 5 ms frames, within 15 dB of the loud parts of the clip and at least 30 ms inside
-a voiced stretch (onsets and releases jump in real speech too).  Per 10 s of such speech (2026-12-24, Praat): 93 English sentences read by
-people 1.1, by the released renderer 9.1; Mandarin 3.4 to 4.8 (mostly octave jumps of creaky voice) and 5.9.
+A break is a step of more than 3 semitones between two 5 ms frames, at most 18 dB below the loud parts of the clip and at least 30 ms
+inside a voiced stretch (onsets and releases jump in real speech too).  Counted a little more strictly (3.5 semitones, 15 dB, with Praat),
+there are per 10 s of such speech: in 93 English sentences read by people 1.1, in the same sentences from the renderer of 2026-12-24
+without this check 3.1; in Mandarin 3.4 to 4.8 (mostly octave jumps of creaky voice) and 1.7.
 
 NumPy only, about 10 ms per second of audio on one CPU thread.  The pitch track is the autocorrelation method of Boersma (1993), "Accurate
 short-term analysis of the fundamental frequency and the harmonics-to-noise ratio of a sampled sound", with Praat's default costs."""
 import numpy as np
 
 SR, HOP, FLOOR, CEILING = 16000, 80, 60.0, 600.0       # 5 ms frames
-SEMITONES, BELOW, EDGE = 3.5, 15.0, 6                  # the step; dB under the 95th percentile of the level; frames to either end of the voiced stretch
+SEMITONES, BELOW, EDGE = 3.0, 18.0, 6                  # the step; dB under the 95th percentile of the level; frames to either end of the voiced stretch
 SILENCE, VOICING, OCTAVE = 0.03, 0.45, 0.01
 JUMP, SWITCH = 0.35 * 2, 0.14 * 2                      # octave-jump and voicing-switch costs: Praat gives them per 10 ms
 CANDIDATES = 15
@@ -51,7 +52,7 @@ def pitch(y):
 
 
 def pitch_breaks(y):
-    """the samples of waveform y (16 kHz) where a pitch break happens, in order"""
+    """[(sample, size of the step in semitones)] of the pitch breaks of waveform y (16 kHz), in order"""
     y = np.asarray(y, np.float64); f0, at = pitch(y)
     if not len(f0):
         return []
@@ -61,21 +62,28 @@ def pitch_breaks(y):
     for a, b in zip(edge[0::2], edge[1::2]):
         inside[a + EDGE:max(a + EDGE, b - EDGE)] = True
     step = np.abs(np.diff(12 * np.log2(np.maximum(f0, 1))))
-    return [int(x) for x in at[1:][(step > SEMITONES) & inside[1:] & inside[:-1] & (level[1:] > loud)]]
+    k = np.flatnonzero((step > SEMITONES) & inside[1:] & inside[:-1] & (level[1:] > loud))
+    return [(int(at[i + 1]), float(step[i])) for i in k]
 
 
-if __name__ == '__main__':          # python pitch_break.py a.wav b.wav: the breaks of each file in seconds; without files, a self-test on synthetic tones
+
+def severity(breaks):
+    """the steps of pitch_breaks added up, in semitones: 0 = no break, less = better"""
+    return sum(size for _, size in breaks)
+
+
+if __name__ == '__main__':          # python pitch_break.py a.wav b.wav: the breaks of each file; without files, a self-test on synthetic tones
     import sys
     if sys.argv[1:]:
         import soundfile as sf
         import soxr
         for name in sys.argv[1:]:
-            y, sr = sf.read(name, always_2d=True); print(name, [round(x / SR, 2) for x in pitch_breaks(soxr.resample(y.mean(1), sr, SR))])
+            y, sr = sf.read(name, always_2d=True); print(name, [f'{x / SR:.2f} s: {size:.1f} semitones' for x, size in pitch_breaks(soxr.resample(y.mean(1), sr, SR))])
     else:
         t = np.arange(2 * SR) / SR; tone = lambda f: 0.1 * sum(np.sin(2 * np.pi * k * np.cumsum(f) / SR) / k for k in range(1, 16))
         for base in (110, 200):
-            for step in (3, 4, 5, 7, -3, -4, -5):                                                  # a sudden step: found above 3.5 semitones, within 10 ms
-                got = pitch_breaks(tone(np.where(t < 1, base, base * 2 ** (step / 12)))); assert len(got) == (abs(step) > SEMITONES) and all(abs(x - SR) <= 2 * HOP for x in got), (base, step, got)
+            for step in (3, 4, 5, 7, -3, -4, -5):                                                  # a sudden step: found within 10 ms of where it is
+                got = pitch_breaks(tone(np.where(t < 1, base, base * 2 ** (step / 12)))); assert len(got) == (abs(step) > SEMITONES) and all(abs(x - SR) <= 2 * HOP and abs(size - abs(step)) < 0.5 for x, size in got), (base, step, got)
             for ms in (20, 40, 80):                                                                # the same change as a glide is speech
                 assert not pitch_breaks(tone(base * 2 ** (5 / 12 * np.clip((t - 1) / (ms / 1000), 0, 1)))), (base, ms)
         print('ok')

@@ -63,11 +63,11 @@ setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass k
 its voice.
 
 `Engine(pitch_retries=3)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
-place in the middle of a loud vowel where the voice jumps by more than 3.5 semitones from one 5 ms frame to the next; it
+place in the middle of a loud vowel where the voice jumps by more than 3 semitones from one 5 ms frame to the next; it
 sounds like a voice crack ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). Where there is one, only the
 noise from 0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The
-rendering with the fewest breaks is returned. Voice and timing stay the same, and a chunk without a break is the same to the
-sample as without the check.
+rendering whose jumps add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the
+same to the sample as without the check.
 `info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 10 ms per second
 of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. `Engine(pitch_retries=0)`
 (command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed

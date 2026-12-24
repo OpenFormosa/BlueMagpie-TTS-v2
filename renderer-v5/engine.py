@@ -52,7 +52,7 @@ from control import MarkupError as Unsupported, parse, plan_chunk, split_spans  
 from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
 import fast_flow  # noqa: E402
-from pitch_break import pitch_breaks  # noqa: E402
+from pitch_break import pitch_breaks, severity  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -99,9 +99,9 @@ EN_STRESS = 'timing'                                         # where the primary
                                                              # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
                                                              # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
                                                              # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
-PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice jumps by more than 3.5 semitones
+PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice jumps by more than 3 semitones
                                                              # in the middle of a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
-                                                             # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering with the fewest breaks is kept.
+                                                             # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 PITCH_BEFORE, PITCH_AFTER, PITCH_CONTEXT = 10, 5, 8000       # latent frames (20 ms); samples of the audio already sent that the check of a streamed block starts from
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
@@ -927,10 +927,10 @@ class Engine:
                 if not found:
                     break
                 fresh = self.start(cond, rb['latent_mask'], seed + 104729 * j); new = z0.clone()
-                for x in found:
+                for x, _ in found:
                     f = info['skip'] + x // 320; a, b = max(info['skip'], f - PITCH_BEFORE), f + PITCH_AFTER; new[:, a:b] = fresh[:, a:b]
                 y2, z2 = self.render(new, info, rb, cond, un, steps, cfg, prefix); again = pitch_breaks(y2); info['pitch_breaks'].append(len(again))
-                if len(again) < len(found):
+                if severity(again) < severity(found):
                     y, z, z0, found = y2, z2, new, again
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
         return y, info
@@ -981,15 +981,15 @@ class Engine:
                     states.append(zk); zk = zk + v[:, a - left:] / steps
                 lat = torch.cat([done[:, dl:], zk], 1).float()
                 y = (self.decode(lat) if b == T else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]
-                found = [f for f in (emitted + (x - len(heard)) // 320 for x in pitch_breaks(np.concatenate([heard, y]))) if f >= a - 1] if self.pitch_retries and len(y) else []
+                found = [(f, size) for f, size in ((emitted + (x - len(heard)) // 320, size) for x, size in pitch_breaks(np.concatenate([heard, y]))) if f >= a - 1] if self.pitch_retries and len(y) else []
                 if j == 0:
                     info['pitch_breaks'][0] += len(found)
-                if best is None or len(found) < len(best[0]):
+                if best is None or severity(found) < severity(best[0]):
                     best = found, zk, states, y, start
                 if not best[0] or j == self.pitch_retries:
                     break
                 fresh = self.start(cond, rb['latent_mask'], seed + 104729 * (j + 1))[:, a:b]; start = best[4].clone()
-                for f in best[0]:
+                for f, _ in best[0]:
                     start[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER] = fresh[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER]
             found, zk, states, y, _ = best; info['pitch_breaks'][1] += len(found)
             cache = [torch.cat([p, q], 1)[:, -R:] for p, q in zip(cache, states)]; done = torch.cat([done, zk], 1)
