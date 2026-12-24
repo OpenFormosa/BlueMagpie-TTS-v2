@@ -91,6 +91,18 @@ def in_this_process(eng) -> None:
 
 
 @contextlib.contextmanager
+def set_device_ignored():
+    """The text encoder's loader calls torch.cuda.set_device, which the emulation refuses. A request has one GPU, cuda:0, anyway."""
+    before = torch.cuda.set_device
+    if ZERO:
+        torch.cuda.set_device = lambda device: None
+    try:
+        yield
+    finally:
+        torch.cuda.set_device = before
+
+
+@contextlib.contextmanager
 def no_gpu_yet():
     """Run the engine once before there is a GPU, so that everything that is loaded on first use is in memory when the process
     of a request is forked, and no visitor's GPU time is spent on it. The emulation computes on the CPU. It lacks two things the
@@ -117,7 +129,8 @@ def load():
     fetch_weights()
     sys.path.insert(0, str(CODE / 'renderer-v5'))
     from engine import Engine                            # importing engine.py installs the watermark
-    eng = Engine(device='cuda:0' if ZERO or torch.cuda.is_available() else 'cpu')
+    with set_device_ignored():
+        eng = Engine(device='cuda:0' if ZERO or torch.cuda.is_available() else 'cpu')
     in_this_process(eng)
     eng.cam = type(eng.cam)(1)                          # one thread means no thread pool, so it still works after a fork
     started = time.time()
