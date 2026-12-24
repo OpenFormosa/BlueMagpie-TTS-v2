@@ -602,7 +602,7 @@ footer a{color:var(--prose)}
 
   // ------------------------------------------------ playing audio while it is being made
   class Live {
-    constructor() { const AC = window.AudioContext || window.webkitAudioContext; this.ac = new AC({sampleRate: RATE}); this.ac.resume(); this.at = 0; this.wait = []; this.held = 0; this.holes = 0; this.heard = null; this.off = false; }
+    constructor() { const AC = window.AudioContext || window.webkitAudioContext; this.ac = new AC({sampleRate: RATE}); this.ac.resume().catch(() => {}); this.at = 0; this.wait = []; this.held = 0; this.holes = 0; this.heard = null; this.off = false; }
     push(bytes) {
       const i16 = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); this.wait.push(i16); this.held += i16.length;
       if (this.heard !== null || this.held >= RATE * 0.6) this.play();
@@ -699,7 +699,7 @@ footer a{color:var(--prose)}
   // HTTP, then follow the job over a WebSocket (polling as fallback).  The Hugging Face Space puts its own object in window.TTS_TRANSPORT.
   function serverTransport() {
     const API = (window.TTS_API || document.querySelector('meta[name=tts-api]').content || '').replace(/\/$/, ''), WS = (API || location.origin).replace(/^http/, 'ws');
-    let ws = null, poll = null, current = null, ended = true, tsId = null, tsToken = '';
+    let ws = null, poll = null, current = null, ended = true, tsId = null, tsToken = '', cleared = false;       // cleared: Cloudflare let a job of this page through, and its cookie lasts for the next ones
     const tsWaiters = [];
     function humanCheck(ms, on) {
       if (!cfg.turnstileSiteKey || tsToken) return Promise.resolve(tsToken);
@@ -742,10 +742,10 @@ footer a{color:var(--prose)}
         clearInterval(poll); current = null;
         try {
           for (let attempt = 0; attempt < 2; attempt++) {
-            const token = await humanCheck(attempt ? 60000 : 20000, on);
+            const token = await humanCheck(attempt ? 60000 : cleared && !cfg.turnstileToken ? 0 : 20000, on);
             on.note('送出中⋯');
             r = await fetch(API + '/api/jobs', {method: 'POST', body: JSON.stringify(Object.assign({turnstile: token}, s)), headers: {'Content-Type': 'application/json'}});
-            if (!challenged()) break;
+            cleared = !challenged(); if (cleared) break;
             resetCheck();
           }
         } catch (e) { return on.fail('連不上伺服器，請檢查網路後再試。'); }

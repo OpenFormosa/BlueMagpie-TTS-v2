@@ -510,8 +510,9 @@ async def verify_turnstile(token: str, ip: str) -> bool:
 
 @app.get('/api/config')
 async def config():
-    return {'turnstileSiteKey': S.turnstile_sitekey, 'gaId': S.ga_id, 'hardware': 'cpu' if S.device == 'cpu' else 'gpu',
-            **public_config(S.limits())}
+    # turnstileToken: every job needs a token of its own (a secret is set); without it, Cloudflare's clearance cookie is enough
+    return {'turnstileSiteKey': S.turnstile_sitekey, 'turnstileToken': bool(S.turnstile_secret), 'gaId': S.ga_id,
+            'hardware': 'cpu' if S.device == 'cpu' else 'gpu', **public_config(S.limits())}
 
 
 @app.get('/api/status')
