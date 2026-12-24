@@ -52,6 +52,7 @@ from control import MarkupError as Unsupported, parse, plan_chunk, split_spans  
 from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
 import fast_flow  # noqa: E402
+import small  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -166,13 +167,15 @@ def normalise(text):
     return parse(text).text
 
 
-def load_renderer(path):
+def load_renderer(path, device=None):
     """a renderer checkpoint as {'ema': state, 'args': training arguments}: a .pt file of train_v6.py, or .safetensors with renderer_config.json beside it"""
     path = Path(path)
     if path.suffix == '.safetensors':
         from safetensors.torch import load_file
-        cfg = path.with_name('renderer_config.json')
-        return dict(ema=load_file(str(path)), args=json.loads(cfg.read_text())['args'] if cfg.exists() else {})
+        cfg = path.with_name('renderer_config.json'); state = load_file(str(path)); args = json.loads(cfg.read_text())['args'] if cfg.exists() else {}
+        if any(k.endswith(small.Q) for k in state):            # a small bundle: 8-bit weights
+            return dict(ema=small.unpack(state, empty=device is not None and torch.device(device).type == 'cpu'), args=args, packed=state)
+        return dict(ema=state, args=args)
     return torch.load(path, map_location='cpu', weights_only=True)
 
 
@@ -189,8 +192,13 @@ class Engine:
         self.en_stress = en_stress                              # EN_STRESS
         self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
         self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
-        vocoder = vocoder or (G / 'codec32_semantic_vae.pt')
-        ck = load_renderer(renderer)
+        self.small = small.config(G)                           # small.py: the bundle is the small one (None = the full bundle)
+        self.steps = self.small['steps'] if self.small else STEPS      # Euler steps when the caller gives none
+        vocoder = Path(vocoder or G / ('codec32_semantic_vae.safetensors' if self.small else 'codec32_semantic_vae.pt'))
+        if prior and not Path(prior).exists() and self.small:  # the small bundle has no voice prior: its default voice stands in
+            prior = None
+        self.default_voice = np.load(G / 'default_voice.npy') if self.small else None
+        ck = load_renderer(renderer, dev)
         self.renderer_path = renderer
         ck_args = ck.get('args', {})
         self.has_stress = 't1' in ck.get('args', {})            # trained with prominence labels (train_v4c.py)
@@ -203,8 +211,10 @@ class Engine:
             self.system, meta, self.vocab = build_system_v6(ck['ema'], dev)
         else:
             self.system, meta, _ = build_system_v4(V2_INIT, ck['ema'], dev); self.vocab = meta['phone_vocabulary']
-        del ck
         enable_known(self.system); self.system.eval().requires_grad_(False)
+        if 'packed' in ck and dev.type == 'cpu':
+            del ck['ema']; small.trim_memory(); small.use_8bit(self.system, ck['packed'])
+        del ck
         self.has_rec = hasattr(self.system.flow, 'rec_in'); self.rec = None; self.set_rec(rec)      # v6f: recording condition as an input of its own
         self.nan_mode, self._nan_attempt = False, 0
         self.nan_stress = bool(ck_args.get('nan_labels')) if nan_stress is None else nan_stress      # prominence input on Taiwanese units: only a renderer trained with labels on them (train_v6.py --nan-labels)
@@ -215,7 +225,7 @@ class Engine:
         self.numbers = numbers                              # how integers are read: decided on the Barbet states (reading/num_reader.py); False = by the front end's rule
         self.vowels = vowel_set([s for s in self.vocab if not s.startswith('en_')]) | {s for s in self.vocab if s.startswith('en_') and unstressed(s)[3:] in EN_VOWELS}; st = phone_stats()
         self.elasticity = {p: float(np.clip(st[p][2], 0.4, 1.5)) if p in st else 1.0 for p in self.vocab}
-        self.sem, _ = load_semvae(vocoder, dev); self.tm, _ = load_timing(timing, dev)
+        self.sem = small.load_semvae(vocoder, dev) if vocoder.suffix == '.safetensors' else load_semvae(vocoder, dev)[0]; self.tm, _ = load_timing(timing, dev)
         # the timing model has its own symbol table (v7: stressed English vowels); a model without them is given the plain vowel
         self.tvocab = vocabulary_of(self.tm); self.lex = StressLexicon() if ('en_AA1' in self.vocab or 'en_AA1' in self.tvocab) else None
         self.timing_flow = hasattr(self.tm, 'x_in'); self.timing_temperature = timing_temperature; self.tempo_cal = TEMPO_CAL * (1 - min(timing_temperature, 1.0) ** 2) if self.timing_flow else TEMPO_CAL
@@ -231,8 +241,13 @@ class Engine:
         self.tl_base = TL_BASE; self.tl_sandhi = max(TL_ROW_S.values()) in self.vocab      # sandhi rows (syllables inside a word): renderers without them, and the timing model, get the plain row (BASE_OF)
         self.tmu = mu_table(self.tvocab, self.tempo_stats) if self.has_tempo else None
         self.tempo_est = load_tempo(tempo, dev) if (self.has_tempo and tempo and Path(tempo).exists()) else None
-        self.lm, self.tok = load_release(RELEASE, device=str(dev)); self.lm.requires_grad_(False).eval()
+        if small.config(RELEASE):
+            self.lm, self.tok = small.load_text_encoder(RELEASE, str(dev))
+        else:
+            self.lm, self.tok = load_release(RELEASE, device=str(dev)); self.lm.requires_grad_(False).eval()
         self.tmpl = Environment(undefined=StrictUndefined).from_string((Path(RELEASE) / 'chat_template.jinja').read_text())
+        if self.small:
+            small.trim_memory()
         self.cam = CamPlus(4); self.fe_cache = {}; self.prior = None
         # English words that CMUdict and the rules do not read (brand names, people): hand lexicon / pronunciation the aligner voted for in
         # the corpus / letter-to-phone model (renderer-v6/english_g2p.py) instead of letter names.  g2p=False: letter names as before.
@@ -264,6 +279,8 @@ class Engine:
         # of mlx_backend.enable options).  The rest of the engine is unchanged.
         self.flow_mlx = self.text_mlx = None
         if mlx:
+            if self.small:
+                raise ValueError('mlx=True needs the full bundle')
             from mlx_backend import enable
             enable(self, **(mlx if isinstance(mlx, dict) else {}))
 
@@ -290,6 +307,11 @@ class Engine:
         return self.lm.model(input_ids=torch.tensor([ids], device=self.dev), attention_mask=torch.ones(1, len(ids), dtype=torch.long, device=self.dev),
                              use_cache=False, return_dict=True).last_hidden_state[0].float()
 
+    def style_of(self, hs, shift):
+        """style vectors of a voice description [1,2,1536]: mean of the states of its block (tokens 1..shift), and the last of them"""
+        x = torch.stack([hs[1:shift + 1].mean(0), hs[shift]])[None]
+        return x if self.small is None else self.lm.style(x)
+
     @torch.inference_mode()
     def sample_voice(self, description=None, seed=0, guidance=PRIOR_GUIDANCE, temperature=PRIOR_TEMPERATURE):
         """speaker embedding [1,192] from the voice prior (the style vector only depends on the description block of the prompt)"""
@@ -297,7 +319,7 @@ class Engine:
         if description:
             iu = self.render_ids([{'role': 'user', 'content': '好'}]); ids = self.render_ids([{'role': 'system', 'content': description}, {'role': 'user', 'content': '好'}])
             shift = len(ids) - len(iu); hs = self.states(ids[:shift + 1])
-            style = torch.stack([hs[1:shift + 1].mean(0), hs[shift]])[None]
+            style = self.style_of(hs, shift)
         return self.prior.sample(style, 1, seed % (2 ** 31), guidance, temperature=temperature)
 
     def frontend(self, text, overrides=()):
@@ -714,7 +736,7 @@ class Engine:
                 assert ids[shift + 1:] == iu[1:]
             shift_tok = shift + tsh
             hs = self.states(ids)
-            style = torch.stack([hs[1:shift + 1].mean(0), hs[shift]])[None] if description else torch.zeros(1, 2, 1536, device=dev)
+            style = self.style_of(hs, shift) if description else torch.zeros(1, 2, 1536, device=dev)
             v = dict(style=style, style_mask=torch.tensor([bool(description)], device=dev),
                      spk=emb if emb is not None else torch.zeros(1, 192, device=dev), spk_mask=torch.tensor([emb is not None], device=dev))
             phones, token, char_of, syl_of = [], [], [], []
@@ -983,10 +1005,12 @@ class Engine:
         chunks = [dict(text=P.text[a:b], ctl=local(a, b), a=a, b=b) for a, b in cuts]
         source = 'reference' if reference is not None else 'saved' if voice is not None else no_reference
         if source == 'prior' and self.prior is None:
-            raise ValueError('no voice prior loaded')
+            if self.default_voice is None:
+                raise ValueError('no voice prior loaded')
+            source, voice = 'default', self.default_voice      # small bundle
         if source == 'reference':
             emb = self.embed(reference)
-        elif source == 'saved':
+        elif source in ('saved', 'default'):
             emb = torch.as_tensor(np.asarray(voice, np.float32)).reshape(1, 192).to(self.dev)
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
@@ -1038,11 +1062,13 @@ class Engine:
         s = segs[c['seg']]; gap = c['first'] and s['start'] is not None and int(round(s['start'] * 16000)) > cursor
         return prev if continuity and prev is not None and not gap else None
 
-    def synth(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, max_chars=60, no_reference='anchor', voice=None,
+    def synth(self, text, description=None, reference=None, seed=0, steps=None, cfg=CFG, rate=1.0, max_chars=60, no_reference='anchor', voice=None,
               duration=None, fit='auto', continuity=False, prompt=False, embedding=True, tempo=None):
         """embedding=False: the reference is used as acoustic prompt only (no speaker embedding; evaluation of the prompt alone).
         continuity: every chunk continues acoustically from the end of the previous one (needs a renderer trained for it, v4d);
-        prompt: the first chunk also continues from the end of the reference recording (acoustic prompt, on top of its embedding)."""
+        prompt: the first chunk also continues from the end of the reference recording (acoustic prompt, on top of its embedding).
+        steps: Euler steps of the flow; None = Engine.steps (STEPS, or the setting of a small bundle)."""
+        steps = self.steps if steps is None else steps
         if text.lstrip().startswith(NAN_TAG) and self.tl_ok and self.tl_tag is None:      # Taiwanese through the PHONE path: text -> Tâi-lô -> phones with tones, the ordinary timing model and renderer
             place, description = self.place_accent(description)            # '臺北腔' in the description: that place's readings (nan/accent_region.py)
             self.tl_tag = NAN_TAG; self.tl_place = place; rec0, self.rec = self.rec, None          # the Taiwanese rows carry no recording condition
@@ -1091,11 +1117,12 @@ class Engine:
                          segments=[dict(start=s['start'], window=s['window'], natural=s['natural']) for s in segs],
                          overflow_seconds=max(0.0, (cursor - int(round(duration * 16000))) / 16000) if duration is not None else 0.0)
 
-    def synth_stream(self, text, description=None, reference=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, max_chars=60, no_reference='prior', voice=None,
+    def synth_stream(self, text, description=None, reference=None, seed=0, steps=None, cfg=CFG, rate=1.0, max_chars=60, no_reference='prior', voice=None,
                      duration=None, fit='auto', block=10, continuity=False, prompt=False, tempo=None):
         """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise).
         Silence between cues is yielded as it becomes due.  The default voice without a reference is the voice prior, because
         self-anchoring has to render the whole first chunk before the first sample can be sent."""
+        steps = self.steps if steps is None else steps
         if text.lstrip().startswith(NAN_TAG) and self.tl_ok and self.tl_tag is None:      # Taiwanese through the PHONE path, as in synth()
             place, description = self.place_accent(description)
             self.tl_tag = NAN_TAG; self.tl_place = place; rec0, self.rec = self.rec, None

@@ -23,7 +23,7 @@ def main():
     ap.add_argument('--reference', help='3-10 s of clean speech of the voice to clone'); ap.add_argument('--description', help='voice / style described in words (system prompt of the LM)')
     ap.add_argument('--voice', help='.npy speaker embedding saved with --save-voice'); ap.add_argument('--save-voice', help='write the speaker embedding used to this .npy file')
     ap.add_argument('--no-reference', default='anchor', choices=['anchor', 'prior', 'none'], help='voice without reference / saved voice (docs/inference.md)')
-    ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=8); ap.add_argument('--cfg', default=None, help='guidance: a number, linear:START:END or interval:SCALE:LO:HI (default: the engine default)')
+    ap.add_argument('--seed', type=int, default=0); ap.add_argument('--steps', type=int, default=None, help='Euler steps (default: 8, or the setting of a small bundle)'); ap.add_argument('--cfg', default=None, help='guidance: a number, linear:START:END or interval:SCALE:LO:HI (default: the engine default)')
     ap.add_argument('--rate', type=float, default=1.0, help='> 1 faster'); ap.add_argument('--duration', type=float, help='exact length of the whole output in seconds')
     ap.add_argument('--tail-guidance', default=None, help='SCALE:SECONDS, guidance on the last SECONDS of speech before each pause and at the end (default: the engine default, 1.0:0.2); off = cfg everywhere')
     ap.add_argument('--en-stress', choices=('timing', 'both'), default=None, help="where the stress of English words goes: timing = the timing model only (default), both = timing model and renderer (before 2026-12-20)")
