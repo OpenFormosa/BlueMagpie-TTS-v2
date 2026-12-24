@@ -113,6 +113,7 @@ def load():
     from engine import Engine                            # importing engine.py installs the watermark
     eng = Engine(device='cuda:0' if ZERO or torch.cuda.is_available() else 'cpu')
     in_this_process(eng)
+    eng.cam = type(eng.cam)(1)                          # one thread means no thread pool, so it still works after a fork
     started = time.time()
     try:
         with no_gpu_yet():
@@ -133,13 +134,11 @@ print(f'engine ready after {time.time() - T0:.0f} s', flush=True)
 
 # ---------------------------------------------------------------------------------------------- one request
 def after_fork() -> None:
-    """Thread pools do not survive a fork: go on with one CPU thread, and give the speaker encoder a new session."""
+    """Thread pools do not survive a fork: go on with one CPU thread."""
     global FORKED_FROM
     if FORKED_FROM != os.getpid():
         FORKED_FROM = os.getpid()
         torch.set_num_threads(1)
-        if not FAKE:
-            ENG.cam = type(ENG.cam)(1)
 
 
 def gpu_seconds(p: dict, voices) -> int:
