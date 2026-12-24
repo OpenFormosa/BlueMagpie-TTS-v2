@@ -38,7 +38,7 @@ import torch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent / 'renderer-v4'))
-from model_v4 import V2_INIT, build_system_v4, conditions_v2, load_semvae, sample  # noqa: E402
+from model_v4 import V2_INIT, build_system_v4, conditions_v2, load_semvae, sample  # noqa: E402,F401
 from model_v2 import guidance_at, parse_guidance  # noqa: E402,F401
 from common import G, RELEASE  # noqa: E402
 from spk import CamPlus  # noqa: E402
@@ -53,6 +53,7 @@ from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
 import fast_flow  # noqa: E402
 import small  # noqa: E402
+from pitch_break import pitch_breaks, severity  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
 RENDERER = G / 'renderer.safetensors'                 # the renderer (renderer_config.json beside it)
@@ -99,6 +100,13 @@ EN_STRESS = 'timing'                                         # where the primary
                                                              # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
                                                              # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
                                                              # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
+PITCH_RETRIES = 3                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice jumps by more than 3 semitones
+                                                             # in the middle of a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
+                                                             # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
+                                                             # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
+PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
+PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
+                                                             # block: a break is only certain when the vowel goes on for 30 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
                                                              # 'pristine' beat 'studio' (ab10 5 / 2 / 0).  Engine(rec=None) = unspecified
 NAN_TAG = '[台語]'
@@ -183,7 +191,7 @@ def load_renderer(path, device=None):
 
 class Engine:
     def __init__(self, renderer=RENDERER, vocoder=None, timing=TIMING, prior=PRIOR, device='cuda:0', tempo=TEMPO, g2p=True, en_pauses='keep', split_words=True, spread=1.0, rec=REC, numbers=True, t2u=T2U, nan_verify=0, nan_stress=None, nan_guidance=None, timing_temperature=0.8, flow_dtype=None, tail_guidance=TAIL_GUIDANCE, tail_guidance_nan=TAIL_GUIDANCE_NAN,
-                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS, pauses=None):
+                 end_pause=END_PAUSE, end_pause_nan=END_PAUSE_NAN, read_as=READ_AS, mlx=False, en_stress=EN_STRESS, pitch_retries=PITCH_RETRIES, pauses=None):
         from jinja2 import Environment, StrictUndefined
         from barbet_speech.checkpoint_adapter import load_release
         self.dev = dev = torch.device(device)
@@ -192,6 +200,7 @@ class Engine:
         if en_stress not in ('timing', 'both'):
             raise ValueError(f"en_stress must be 'timing' or 'both', not {en_stress!r}")
         self.en_stress = en_stress                              # EN_STRESS
+        self.pitch_retries = int(pitch_retries or 0)            # PITCH_RETRIES
         self.end_pause = None if end_pause is None else float(end_pause); self.end_pause_nan = None if end_pause_nan is None else float(end_pause_nan)      # END_PAUSE
         self.read_as = dict(read_as or {}); assert all(len(k) == len(v) == 1 for k, v in self.read_as.items()), 'READ_AS: one character for one'      # READ_AS
         self.small = small.config(G)                           # small.py: the bundle is the small one (None = the full bundle)
@@ -915,17 +924,38 @@ class Engine:
             return g
         return g + (min(tg[0], g) - g) * w
 
-    def sample_scaled(self, cond, valid, steps, guidance, uncond, seed, w=None):
-        """model_v2.sample with the starting noise scaled by self.noise (< 1: nearer to the mean rendering of the phones) and
-        the guidance lowered on the frames w marks (TAIL_GUIDANCE); noise 1 and w None give exactly model_v2.sample"""
-        flow = self.system.flow; b, frames = valid.shape
-        z = self.noise * torch.randn((b, frames, flow.latent_dim), device=cond.hard.device, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
+    def start(self, cond, valid, seed):
+        """the starting noise of the flow [1,T,32], scaled by self.noise (< 1: nearer to the mean rendering of the phones)"""
+        return self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
+
+    def sample_scaled(self, cond, valid, steps, guidance, uncond, z, w=None):
+        """model_v2.sample from the starting noise z, with the guidance lowered on the frames w marks (TAIL_GUIDANCE); w None gives
+        exactly model_v2.sample"""
+        flow = self.system.flow
         for k in range(steps):
-            t = z.new_full((b,), k / steps); v = flow(z, t, cond, valid); g = self.guide(guidance_at(guidance, k, steps), w)
+            t = z.new_full((len(z),), k / steps); v = flow(z, t, cond, valid); g = self.guide(guidance_at(guidance, k, steps), w)
             if torch.is_tensor(g) or g != 1.0:
                 u = flow(z, t, uncond, valid); v = u + g * (v - u)
             z = (z + v / steps) * valid[..., None]
         return z
+
+    def render(self, z0, info, rb, cond, un, steps, cfg, prefix=None):
+        """starting noise -> (waveform of the chunk, its latent [1,T,32])"""
+        valid = rb['latent_mask']; w = rb.get('tail_w'); K = info['skip']
+        if self.flow_mlx is not None:
+            g = self.guide(cfg, w) if isinstance(cfg, numbers.Real) else [self.guide(guidance_at(cfg, k, steps), w) for k in range(steps)]
+            z = self.flow_mlx.sample(cond, un, valid, steps, g, z0).to(self.dev)
+        elif fast_flow.supported(self.system.flow) and isinstance(cfg, numbers.Real):      # a cfg schedule: the sampler below
+            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, self.guide(cfg, w), z0, self.flow_dtype)      # TAIL_GUIDANCE: one value per frame
+        else:
+            z = self.sample_scaled(cond, valid, steps, cfg, un, z0, w).float()
+        if K:                                                   # decode with the real prefix as left context: the waveform continues it
+            z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
+            y = self.decode(torch.cat([ctxt, z], 1))[ctxt.shape[1] * 320:].cpu().numpy()
+        else:
+            y = self.decode(z).cpu().numpy()
+        want = info['ticks'] * 160
+        return np.clip(fade_end(np.pad(y, (0, max(0, want - len(y))))[:want], 0, want, info.get('fade', 0)), -1, 1), z
 
     @torch.inference_mode()
     def chunk_once(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', plan_only=False, prefix=None):
@@ -935,27 +965,20 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, plan_only, prefix)
         if plan_only:
             return None, info
-        valid = rb['latent_mask']; w = rb.get('tail_w')
-        if self.flow_mlx is not None:
-            z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
-            g = self.guide(cfg, w) if isinstance(cfg, numbers.Real) else [self.guide(guidance_at(cfg, k, steps), w) for k in range(steps)]
-            z = self.flow_mlx.sample(cond, un, valid, steps, g, z0).to(self.dev)
-        elif fast_flow.supported(self.system.flow) and isinstance(cfg, numbers.Real):      # a cfg schedule: the sampler below
-            z0 = self.noise * torch.randn((*valid.shape, self.system.flow.latent_dim), device=self.dev, dtype=cond.hard.dtype, generator=torch.Generator(device=self.dev).manual_seed(seed)) * valid[..., None]
-            z = fast_flow.sample(self.system.flow, cond, un, valid, steps, self.guide(cfg, w), z0, self.flow_dtype)      # TAIL_GUIDANCE: one value per frame
-        else:
-            z = (sample(self.system.flow, cond, valid, steps, cfg, un, torch.Generator(device=self.dev).manual_seed(seed)) if self.noise == 1.0 and w is None else
-                 self.sample_scaled(cond, valid, steps, cfg, un, seed, w)).float()
-        K = info['skip']
-        if K:                                                   # decode with the real prefix as left context: the waveform continues it
-            z = z[:, K:]; ctxt = prefix['latent'][:, -min(K, DEC_CONTEXT):].float()
-            y = self.decode(torch.cat([ctxt, z], 1))[ctxt.shape[1] * 320:].cpu().numpy()
-        else:
-            y = self.decode(z).cpu().numpy()
-        want = info['ticks'] * 160
-        y = fade_end(np.pad(y, (0, max(0, want - len(y))))[:want], 0, want, info.get('fade', 0))
+        z0 = self.start(cond, rb['latent_mask'], seed); y, z = self.render(z0, info, rb, cond, un, steps, cfg, prefix)
+        if self.pitch_retries:                                  # PITCH_RETRIES
+            found = pitch_breaks(y); info['pitch_breaks'] = [len(found)]
+            for j in range(1, self.pitch_retries + 1):
+                if not found:
+                    break
+                fresh = self.start(cond, rb['latent_mask'], seed + 104729 * j); new = z0.clone()
+                for x, _ in found:
+                    f = info['skip'] + x // 320; a, b = max(info['skip'], f - PITCH_BEFORE), f + PITCH_AFTER; new[:, a:b] = fresh[:, a:b]
+                y2, z2 = self.render(new, info, rb, cond, un, steps, cfg, prefix); again = pitch_breaks(y2); info['pitch_breaks'].append(len(again))
+                if severity(again) < severity(found):
+                    y, z, z0, found = y2, z2, new, again
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
-        return np.clip(y, -1, 1), info
+        return y, info
 
     @torch.inference_mode()
     def encode_prompt(self, reference, seconds=3.0):
@@ -967,7 +990,8 @@ class Engine:
 
     @torch.inference_mode()
     def chunk_stream(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', block=10, first_block=None, prefix=None):
-        """Generator over audio blocks of one chunk, same audio as chunk() (up to float rounding) but produced incrementally.
+        """Generator over audio blocks of one chunk, same audio as chunk() (up to float rounding, and up to PITCH_RETRIES) but produced
+        incrementally.
 
         The flow is causal with a finite receptive field R (and pairs frames 2i, 2i+1), so the Euler trajectory of a new block of
         frames only needs the trajectory states of the previous R frames at every step: those are cached and the flow is evaluated
@@ -978,8 +1002,8 @@ class Engine:
         info, rb, cond, un = self._prepare(text, description, emb, rate, ctl, total, fit, prefix=prefix)
         flow, dev = self.system.flow, self.dev; T = rb['latent_mask'].shape[1]; R = flow.receptive_field_frames + flow.receptive_field_frames % 2
         vel = flow if self.flow_mlx is None else self.flow_mlx  # the velocity field (same call on both backends)
-        z0 = torch.randn((1, T, flow.latent_dim), device=dev, dtype=cond.hard.dtype, generator=torch.Generator(device=dev).manual_seed(seed))
-        cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; tail = []
+        z0 = self.start(cond, rb['latent_mask'], seed)
+        cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; heard = np.zeros(0, np.float32); info['pitch_breaks'] = [0, 0]
         w = rb.get('tail_w'); part = lambda a, b: None if w is None else w[:, a:b]
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
@@ -991,19 +1015,32 @@ class Engine:
             done = prefix['latent'][:, -K:].float().to(z0.dtype); emitted = a = K     # the decoder context is the real prefix, not the regenerated one
         while a < T:
             n = (first_block or block) if a == K else block
-            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2
-            c, u = cond.slice(left, b), un.slice(left, b); zk = z0[:, a:b]
-            for k in range(steps):
-                x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
-                v = vel(x, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(left, b))
-                if torch.is_tensor(g) or g != 1.0:
-                    vu = vel(x, t, u, None); v = vu + g * (v - vu)
-                cache[k] = torch.cat([cache[k], zk], 1)[:, -R:]
-                zk = zk + v[:, a - left:] / steps
-            done = torch.cat([done, zk], 1); upto = b if b == T else b - DEC_LOOKAHEAD
+            b = min(T, a + n + n % 2); left = max(0, a - R); left -= left % 2; e = min(T, b + PITCH_AHEAD) if self.pitch_retries else b
+            c, u = cond.slice(left, e), un.slice(left, e); start = z0[:, a:e]; upto = b if b == T else b - DEC_LOOKAHEAD; dl = max(0, emitted - DEC_CONTEXT); best = None
+            for j in range(self.pitch_retries + 1):             # PITCH_RETRIES, block by block: what was sent stays, only the noise of this block can be drawn again
+                zk = start; states = []
+                for k in range(steps):
+                    x = torch.cat([cache[k][:, cache[k].shape[1] - (a - left):], zk], 1); t = x.new_full((1,), k / steps)
+                    v = vel(x, t, c, None); g = self.guide(guidance_at(cfg, k, steps), part(left, e))
+                    if torch.is_tensor(g) or g != 1.0:
+                        vu = vel(x, t, u, None); v = vu + g * (v - vu)
+                    states.append(zk); zk = zk + v[:, a - left:] / steps
+                lat = torch.cat([done[:, dl:], zk], 1).float()
+                y = (self.decode(lat) if b == T or self.pitch_retries else self.sem.decode(lat)[0].float())[(emitted - dl) * 320:].cpu().numpy() if upto > emitted else heard[:0]      # decode(): without its padding the open end is up to 30 times too loud and the check takes the rest for silence
+                found = [(f, size) for f, size in ((emitted + (x - len(heard)) // 320, size) for x, size in pitch_breaks(np.concatenate([heard, y]))) if a - 1 <= f < b] if self.pitch_retries and len(y) else []
+                if j == 0:
+                    info['pitch_breaks'][0] += len(found)
+                if best is None or severity(found) < severity(best[0]):
+                    best = found, zk, states, y, start
+                if not best[0] or j == self.pitch_retries:
+                    break
+                fresh = self.start(cond, rb['latent_mask'], seed + 104729 * (j + 1))[:, a:e]; start = best[4].clone()
+                for f, _ in best[0]:
+                    start[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER] = fresh[:, max(0, f - a - PITCH_BEFORE):f - a + PITCH_AFTER]
+            found, zk, states, y, start = best; info['pitch_breaks'][1] += len(found); z0[:, a:e] = start
+            cache = [torch.cat([p, q[:, :b - a]], 1)[:, -R:] for p, q in zip(cache, states)]; done = torch.cat([done, zk[:, :b - a]], 1)
             if upto > emitted:
-                dl = max(0, emitted - DEC_CONTEXT)
-                y = (self.decode(done[:, dl:b].float()) if b == T else self.sem.decode(done[:, dl:b].float())[0].float())[(emitted - dl) * 320:(upto - dl) * 320].cpu().numpy()
+                y = y[:(upto - emitted) * 320]; heard = np.concatenate([heard, y])[-PITCH_CONTEXT:]
                 y = fade_end(y, (emitted - K) * 320, info['ticks'] * 160, info.get('fade', 0))     # END_FADE at the same samples as chunk_once
                 yield np.clip(y, -1, 1), (info if first else None)
                 first = False; emitted = upto
@@ -1036,13 +1073,13 @@ class Engine:
         elif source == 'prior':
             emb = self.sample_voice(description, seed)
         elif source == 'anchor':
-            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN)
-            self.tail_guidance = self.end_pause = self.end_pause_nan = None      # the anchor only picks the voice: rendered with cfg everywhere and the
+            saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN), self.pitch_retries
+            self.tail_guidance = self.end_pause = self.end_pause_nan = None; self.pitch_retries = 0      # the anchor only picks the voice: rendered with cfg everywhere and the
             try:                                                   # planned end, as before; TAIL_GUIDANCE and END_PAUSE became defaults, so a seed keeps its voice
                 # rate 1: the embedding carries the tempo of the anchor and the timing model follows it, so `rate` would count twice
                 y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, 1.0, chunks[0]['ctl'])
             finally:
-                self.tail_guidance, self.end_pause, self.end_pause_nan = saved
+                self.tail_guidance, self.end_pause, self.end_pause_nan, self.pitch_retries = saved
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
         else:
             emb = None
@@ -1140,7 +1177,8 @@ class Engine:
 
     def synth_stream(self, text, description=None, reference=None, seed=0, steps=None, cfg=CFG, rate=1.0, max_chars=60, no_reference='prior', voice=None,
                      duration=None, fit='auto', block=10, continuity=False, prompt=False, tempo=None):
-        """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise).
+        """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise), except where a
+        pitch break is repaired (PITCH_RETRIES): synth() can draw the noise on both sides of it again, a stream only that of the block.
         Silence between cues is yielded as it becomes due.  The default voice without a reference is the voice prior, because
         self-anchoring has to render the whole first chunk before the first sample can be sent."""
         steps = self.steps if steps is None else steps
