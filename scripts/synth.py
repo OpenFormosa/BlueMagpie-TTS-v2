@@ -29,7 +29,7 @@ def main():
     ap.add_argument('--en-stress', choices=('timing', 'both'), default=None, help="where the stress of English words goes: timing = the timing model only (default), both = timing model and renderer (before 2026-12-20)")
     ap.add_argument('--pauses', choices=('model', 'punct'), default=None, help="pauses inside a text: model = the plan of the timing model (default), punct = at punctuation marks only (default of a small bundle with 0 blocks)")
     ap.add_argument('--end-pause', default=None, help='SECONDS, the least silence after the last word of each chunk (default: the engine default, 0.3); off = the planned end')
-    ap.add_argument('--pitch-retries', type=int, default=None, help='how often the noise around a pitch break (a voice crack) is drawn again (default: the engine default, 3); 0 = not checked')
+    ap.add_argument('--pitch-retries', type=int, default=None, help='how often the noise around a pitch break (a voice crack) is drawn again (default: the engine default, 6); 0 = not checked')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
     ap.add_argument('--mlx', action='store_true', help='Apple silicon: run the flow and the text encoder with MLX (use with --device mps; docs/inference.md)')
