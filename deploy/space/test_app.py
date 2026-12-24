@@ -48,6 +48,26 @@ def test_refusals_and_errors():
     assert '免費 GPU 時間用完' in app.explain(quota)[0]
 
 
+def test_the_log_never_shows_the_text(capfd, monkeypatch):
+    def broken(eng, voices, p):
+        raise KeyError(p['text'])
+        yield
+    secret = '這句話不能進紀錄。'
+    ask(text=secret + '__markup__')
+    monkeypatch.setattr(app, 'run', broken)
+    with pytest.raises(RuntimeError, match='KeyError at') as e:
+        list(app.on_gpu(app.read(json.dumps({'text': secret})), app.VOICES))
+    assert e.value.__suppress_context__ and secret not in str(e.value)
+    assert ask(text=secret)[2] == {'status': 'error', 'message': app.MESSAGES['error']}
+    assert secret not in ''.join(capfd.readouterr())
+
+
+def test_reserved_gpu_time():
+    p = {'chars': 15, 'duration': None}
+    assert app.gpu_seconds(p, {'bright': 1}) <= 12 < app.gpu_seconds(p, None)
+    assert app.gpu_seconds({'chars': 200, 'duration': 30}, {'bright': 1}) >= 40
+
+
 def test_weights_come_from_the_mounted_repository(tmp_path, monkeypatch):
     got, folder = [], tmp_path / 'weights'
     def download(repo, local_dir, **_):
