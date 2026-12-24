@@ -48,6 +48,23 @@ def test_refusals_and_errors():
     assert '免費 GPU 時間用完' in app.explain(quota)[0]
 
 
+def test_weights_come_from_the_mounted_repository(tmp_path, monkeypatch):
+    got, folder = [], tmp_path / 'weights'
+    def download(repo, local_dir, **_):
+        got.append(repo); Path(local_dir).mkdir(parents=True, exist_ok=True)
+        return str(local_dir)
+    monkeypatch.setattr('huggingface_hub.snapshot_download', download)
+    monkeypatch.setattr(app.subprocess, 'run', lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, 'spacy_pkuseg', type('stub', (), {'pkuseg': staticmethod(lambda postag: None)}))
+    monkeypatch.setattr(app, 'MOUNT', folder); monkeypatch.setattr(app, 'CODE', tmp_path)
+    monkeypatch.setenv('AF_BUNDLE', ''); monkeypatch.delenv('AF_BUNDLE')
+    app.fetch_weights()                                  # nothing mounted: both are downloaded
+    assert got == ['OpenFormosa/BlueMagpie-TTS-v2', app.TEXT_LM]
+    folder.mkdir(); (folder / 'renderer.safetensors').touch(); got.clear(); monkeypatch.delenv('AF_BUNDLE')
+    app.fetch_weights()
+    assert os.environ['AF_BUNDLE'] == str(folder) and got == [app.TEXT_LM]
+
+
 def test_page():
     assert 'space.js' in app.PAGE and 'zaoseq.com' not in app.PAGE.split('<footer>')[1].split('<script>')[0]
 

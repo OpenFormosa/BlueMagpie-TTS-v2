@@ -34,4 +34,11 @@ hf upload <帳號>/<Space 名稱> /tmp/space . --repo-type space --delete '*'   
 TTS_FAKE=1 python deploy/space/app.py                                        # 不用權重，在自己的電腦試網頁（要先有 gradio-client.js）
 ```
 
-權重要同意表單才能下載，所以不放在 Space 裡。Space 需要一個名為 `HF_TOKEN` 的 secret：用已經同意模型表單的帳號，建立只能讀取 `OpenFormosa/BlueMagpie-TTS-v2` 的 fine-grained token。程式下載完權重就把它從環境變數移除。
+權重要同意表單才能下載，所以不放在 Space 裡。把模型 repo 掛成唯讀資料夾 `/weights` 就好，不需要 token。執行的帳號要已經同意模型表單：
+
+```python
+from huggingface_hub import HfApi, Volume
+HfApi().set_space_volumes('<帳號>/<Space 名稱>', [Volume(type='model', source='OpenFormosa/BlueMagpie-TTS-v2', mount_path='/weights', revision='v2.1')])
+```
+
+不能掛載時，改用名為 `HF_TOKEN` 的 secret：建立只能讀取 `OpenFormosa/BlueMagpie-TTS-v2` 的 fine-grained token。程式下載完權重就把它從環境變數移除。
