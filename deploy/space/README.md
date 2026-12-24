@@ -23,7 +23,7 @@ startup_duration_timeout: 1h
 
 - **複製聲音之前，請先取得聲音本人的明確同意。** 請不要用來冒充別人，分享時請標示「AI 合成語音」。見[可接受使用政策](https://openformosa.com/acceptable-use/)。
 - **隱私：** 文字、錄音和合成的聲音只用在那一次合成，這個程式不會把它們存成檔案。
-- **額度：** GPU 由 Hugging Face ZeroGPU 提供，每個人每天有免費額度，登入帳號會多一些。
+- **額度：** GPU 由 Hugging Face ZeroGPU 提供，每個人每天有免費額度。沒有登入時一天只能試幾次，登入帳號會多一些。
 - **聯絡：** hello@openformosa.com
 
 ## 維護

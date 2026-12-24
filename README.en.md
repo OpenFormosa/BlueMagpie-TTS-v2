@@ -15,7 +15,7 @@ BlueMagpie-TTS V2 is a text-to-speech model that speaks Taiwan Mandarin and Taig
 <p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
 
 <p align="center">
-  <a href="https://tts.openformosa.com/">Try it</a> · <a href="https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2">Model</a> · <a href="docs/">Docs</a> · <a href="https://openformosa.com/community/">Community</a>
+  <a href="https://tts.openformosa.com/">Try it</a> · <a href="https://huggingface.co/spaces/voidful/BlueMagpie-TTS-v2-Demo">HF demo</a> · <a href="https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2">Model</a> · <a href="docs/">Docs</a> · <a href="https://openformosa.com/community/">Community</a>
 </p>
 
 ## Why

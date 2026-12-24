@@ -203,6 +203,9 @@ def on_gpu(p: dict, voices: dict | None):
 def explain(e: Exception) -> tuple[str, str]:
     """An exception -> (message, detail) for the visitor."""
     name = type(e).__name__
+    if 'Quota' in name and 'runs limit' in str(e):       # a visitor without a login gets a handful of runs, however short they are
+        return ('沒有登入 Hugging Face 時，一天只能試幾次。請登入後從 huggingface.co/spaces/voidful/BlueMagpie-TTS-v2-Demo 打開再試，'
+                '或改用 tts.openformosa.com。'), ''
     if 'Quota' in name or 'Credits' in name:
         return '今天的免費 GPU 時間用完了。登入 Hugging Face 帳號可以再多用幾分鐘，也可以改用 tts.openformosa.com。', ''
     if name == 'ZeroGPUQueueTimeout':
@@ -272,7 +275,7 @@ def page() -> str:
         '你輸入的文字、錄音和合成的聲音只放在伺服器記憶體裡，不會存成檔案。錄音在合成完就丟掉。結果在記憶體多留 10 分鐘，讓你播放和下載，之後自動刪除。':
             '你輸入的文字、錄音和合成的聲音只用在這一次合成，這個程式不會把它們存成檔案。網頁與排隊由 Hugging Face 提供，適用他們的隱私權政策。',
         '線上試用的 GPU 由 <a href="https://zaoseq.com/" target="_blank" rel="noopener">造序科技</a> 免費提供。':
-            '這裡的 GPU 由 Hugging Face ZeroGPU 提供，每個人每天有免費額度。用完時可以改用 <a href="https://tts.openformosa.com/" target="_blank" rel="noopener">tts.openformosa.com</a>。',
+            '這裡的 GPU 由 Hugging Face ZeroGPU 提供，每個人每天有免費額度，沒有登入 Hugging Face 時只能試幾次。用完時可以改用 <a href="https://tts.openformosa.com/" target="_blank" rel="noopener">tts.openformosa.com</a>。',
     }.items():
         if html.count(a) != 1:
             raise RuntimeError(f'the page no longer has {a[:40]!r} once')
