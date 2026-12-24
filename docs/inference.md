@@ -98,10 +98,13 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
 floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
-again, the stream only the noise of the block it is about to send. A block with a break takes up to 4 times as long to
-make; use a longer `block` or `pitch_retries=1` when the machine has little time to spare. Each block is watermarked
-together with the audio around it, so the stream carries the watermark of the whole clip (samples within about 0.02 of
-`synth()`), and the last 40 ms of a block leave with the next one.
+again, the stream only the noise of the block it is about to send. In 30 English sentences streamed with `block=20`
+(0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech without the repair and none with it. 6 % of the blocks were
+rendered more than once. Such a block takes 2 to 4 times as long to make. Whether it is still ready in time for live
+playback has not been measured. Use a longer `block` or `pitch_retries=1` when the machine has little time to spare.
+
+Each block is watermarked together with the audio around it, so the stream carries the watermark of the whole clip
+(samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
 
 ### Voices
 
@@ -138,6 +141,10 @@ Measured with the release weights, `synth()`, default arguments (8 flow steps, `
 |---|---:|---:|---:|---|
 | one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
 | CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
+
+All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With it a chunk is rendered
+1.4 times (code-switching), 1.5 times (Mandarin) or 1.7 times (English) on average, and 60 sentences on a busy Mac took 1.3
+times as long (95 % interval 1.2 to 1.4).
 
 Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved

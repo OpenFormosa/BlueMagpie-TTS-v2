@@ -140,13 +140,13 @@ All numbers come from automatic scoring. There is no human listening test. No te
 | Item | Condition | Result |
 | --- | --- | ---: |
 | Taiwan Mandarin character error rate ↓ | 300 sentences we wrote; speech recognized back to text and compared | **1.0%** |
-| Code-switching error rate ↓ | 100 sentences we wrote; Chinese counted by character, English by word; English word accuracy 89.0% | **3.4%** |
-| Character error rate at another speed ↓ | Same 300 sentences at `rate=0.75` / `rate=1.6`, which come out at about 0.76× / 1.5× speed | **1.2% / 1.8%** |
+| Code-switching error rate ↓ | 100 sentences we wrote; Chinese counted by character, English by word; English word accuracy 89.0% | **3.5%** |
+| Character error rate at another speed ↓ | Same 300 sentences at `rate=0.75` / `rate=1.6`, which come out at about 0.76× / 1.5× speed | **1.1% / 1.8%** |
 | Number reading accuracy ↑ | 16,363 numbers; rules alone give 88.8% | **97.1%** |
 | Voice similarity ↑ | One 3 to 6 s reference clip from each of 50 speakers; CAM++ speaker embedding cosine similarity | **0.61** |
 | Requested duration error ↓ | The timeline uses a 10 ms grid | **0 ms** |
 
-**Update, 2026-12-24:** New weights. The automatic naturalness score UTMOS (1 to 5) rises from 3.43 to 3.66 on Mandarin and from 3.34 to 3.68 on code-switching. If you downloaded before this date, fetch `renderer.safetensors` from Hugging Face again and update this code. Full comparison in [eval/README.md](eval/README.md).
+**Update, 2026-12-24:** New weights. The engine also finds places where the pitch suddenly jumps, which sound like a voice crack, and renders only that part again. The automatic naturalness score UTMOS (1 to 5) rises from 3.43 to 3.69 on Mandarin and from 3.34 to 3.73 on code-switching. If you downloaded before this date, fetch `renderer.safetensors` from Hugging Face again and update this code. Full comparison in [eval/README.md](eval/README.md).
 
 **How to read this:** Out of every 100 Mandarin characters, the recognizer mishears about 1. This includes the recognizer's own mistakes. Fast speech has slightly more errors, so listen before you use it. Voice similarity is a machine judgment, not how alike two voices sound to people. The score uses the same CAM++ model that the engine uses to clone a voice, so it may be optimistic. This release has no automatic Taigi score; see the [Taigi notes](docs/taiwanese.md).
 
@@ -157,7 +157,7 @@ All numbers come from automatic scoring. There is no human listening test. No te
 | One NVIDIA GPU | 2.5 s | 3.0 s |
 | CPU, 12 threads | 8.5 s | 24.7 s |
 
-Short sentences carry a fixed cost from the default self-anchoring: the first chunk is rendered once to fix the voice. Pass `voice=` when you reuse a voice to skip this step. Loading the engine takes another 10 s to 1 min.
+Short sentences carry a fixed cost from the default self-anchoring: the first chunk is rendered once to fix the voice. Pass `voice=` when you reuse a voice to skip this step. Loading the engine takes another 10 s to 1 min. This table was measured before the repair of voice cracks, which takes about 30% more time on average; `Engine(pitch_retries=0)` turns it off.
 
 The test sentences and the scoring method are in [eval/](eval/). Training data is not released.
 

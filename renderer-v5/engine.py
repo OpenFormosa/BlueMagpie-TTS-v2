@@ -969,7 +969,8 @@ class Engine:
 
     @torch.inference_mode()
     def chunk_stream(self, text, description=None, emb=None, seed=0, steps=STEPS, cfg=CFG, rate=1.0, ctl=None, total=None, fit='fill', block=10, first_block=None, prefix=None):
-        """Generator over audio blocks of one chunk, same audio as chunk() (up to float rounding) but produced incrementally.
+        """Generator over audio blocks of one chunk, same audio as chunk() (up to float rounding, and up to PITCH_RETRIES) but produced
+        incrementally.
 
         The flow is causal with a finite receptive field R (and pairs frames 2i, 2i+1), so the Euler trajectory of a new block of
         frames only needs the trajectory states of the previous R frames at every step: those are cached and the flow is evaluated
@@ -1155,7 +1156,8 @@ class Engine:
 
     def synth_stream(self, text, description=None, reference=None, seed=0, steps=None, cfg=CFG, rate=1.0, max_chars=60, no_reference='prior', voice=None,
                      duration=None, fit='auto', block=10, continuity=False, prompt=False, tempo=None):
-        """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise).
+        """Generator of float32 audio blocks; concatenated they are the output of synth() (same plan, same noise), except where a
+        pitch break is repaired (PITCH_RETRIES): synth() can draw the noise on both sides of it again, a stream only that of the block.
         Silence between cues is yielded as it becomes due.  The default voice without a reference is the voice prior, because
         self-anchoring has to render the whole first chunk before the first sample can be sent."""
         steps = self.steps if steps is None else steps
