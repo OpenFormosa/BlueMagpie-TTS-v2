@@ -67,12 +67,12 @@ its voice.
 else. The default, `'model'`, is the plan of the timing model. Use it when the caller cuts the text into short pieces, or
 with a [small bundle without the language model](small.md#without-the-language-model), where it is the default.
 
-`Engine(pitch_retries=3)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
+`Engine(pitch_retries=6)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
 place in a loud vowel where the voice suddenly jumps by more than 3 semitones; it sounds like a voice crack
 ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). There are two kinds: a step from one 5 ms frame to the
 next, and a jump within 20 ms after which the voice stays at the new pitch while the vowel goes on. Falling tones and fast
 moves next to a consonant do not count, because people make them as well. Where there is a break, only the noise from
-0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The rendering whose
+0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 6 times. The rendering whose
 breaks add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the same to the
 sample as without the check.
 
@@ -80,18 +80,20 @@ Breaks per minute of audio in 93 English sentences, with the weights of 2026-12-
 
 | | Without the check | With it | People, same sentences |
 |---|---:|---:|---:|
-| Steps between two 5 ms frames | 12.3 | 1.2 | 5.6 |
-| Jumps within 20 ms | 7.6 | 1.0 | 0.4 |
-| Jumps within 20 ms, read from Praat's pitch track | 10.2 | 5.4 | 2.4 |
+| Steps between two 5 ms frames | 12.3 | 0.5 | 5.6 |
+| Jumps within 20 ms | 7.6 | 0.5 | 0.4 |
+| Jumps within 20 ms, read from Praat's pitch track | 10.2 | 5.0 | 2.4 |
 
 The first two rows are counted with the check itself, so they only show what it could not get rid of. The last row is an
 independent count with the same rule. Praat's track shows more places; most of them are next to a consonant, at a short
 gap in the voicing, or close to the 3 semitones.
 
 `info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 30 ms per second
-of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. `Engine(pitch_retries=0)`
-(command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed
-keeps its voice.
+of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. In the same sentences with
+other seeds, 41 % of the chunks were rendered once, 47 % 2 to 4 times and 11 % 5 to 7 times. A short sentence of one chunk
+can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`) renders a
+chunk at most 4 times and leaves about twice as many breaks. `pitch_retries=0` turns the check off, as before 2026-12-24.
+The self-anchoring pass is not checked, so a seed keeps its voice.
 
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
@@ -115,10 +117,11 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
 floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
-again, the stream only the noise of the block it is about to send. In 30 English sentences streamed with `block=20`
-(0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech without the repair and none with it. 6 % of the blocks were
-rendered more than once. Such a block takes 2 to 4 times as long to make. Whether it is still ready in time for live
-playback has not been measured. Use a longer `block` or `pitch_retries=1` when the machine has little time to spare.
+again, the stream only the noise of the block it is about to send, and at most 3 times, because the block has to be ready
+in time. In 30 English sentences streamed with `block=20` (0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech
+without the repair and none with it. 6 % of the blocks were rendered more than once. Such a block takes 2 to 4 times as
+long to make. Whether it is still ready in time for live playback has not been measured. Use a longer `block` or
+`pitch_retries=1` when the machine has little time to spare.
 
 Each block is watermarked together with the audio around it, so the stream carries the watermark of the whole clip
 (samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
