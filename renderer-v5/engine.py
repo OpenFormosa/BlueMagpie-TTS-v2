@@ -106,9 +106,9 @@ PITCH_RETRIES = 3                                            # how often the noi
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
-PITCH_SPEED = pitch_glide.SPEED                              # semitones per second: where the pitch moves by more than 3 semitones within 20 ms, it is slowed down to this in the
-                                                             # waveform (pitch_speed.py).  PITCH_RETRIES only sees jumps from one 5 ms frame to the next.  A person needs at least
-                                                             # 124 ms for 4 semitones.  0 = left as rendered.  Not applied to the self-anchoring pass either
+PITCH_SPEED = pitch_glide.SPEED                              # semitones per second: where the pitch jumps by more than 3 semitones within 20 ms inside a vowel and stays there, the
+                                                             # jump becomes a glide of at most this speed, in the waveform (pitch_speed.py).  PITCH_RETRIES only sees jumps from one
+                                                             # 5 ms frame to the next.  0 = left as rendered.  Not applied to the self-anchoring pass either
 PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
                                                              # block: a break is only certain when the vowel goes on for 30 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
