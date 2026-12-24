@@ -80,6 +80,24 @@ of audio on one CPU core, and a new rendering takes one more pass of the flow an
 (command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed
 keeps its voice.
 
+`Engine(pitch_speed=100)`, the default, slows down every glide of the pitch that is faster than 100 semitones per second
+([renderer-v5/pitch_speed.py](../renderer-v5/pitch_speed.py)). The check above only sees a jump from one 5 ms frame to the
+next. What is left can still move by 4 semitones within 20 ms. A person needs at least 124 ms for that
+([Xu and Sun, 2002](https://mail.sprosig.org/sp2002/pdf/xu.pdf)), so it sounds like a small voice crack. This repair works
+on the finished waveform. It finds the single cycles of the voice, lays them out again so that the pitch changes more slowly
+around the same place, and cross-fades them. Every changed stretch starts and ends on a cycle of the original, so the timing
+stays the same, and about 93 % of the samples are not touched at all. Per 10 s of loud voiced speech, measured with Praat:
+
+| 93 English sentences | People | No repair | `pitch_retries=3` | and `pitch_speed=100` |
+|---|---:|---:|---:|---:|
+| the pitch moves by more than 4 semitones within 20 ms | 0.95 | 4.34 | 1.96 | 0.35 |
+| the pitch line breaks by more than 3 semitones between two cycles | 1.28 | 4.57 | 2.66 | 1.10 |
+
+The first count goes from 1.94 to 0.32 in 100 Mandarin sentences (people: 1.3) and from 1.91 to 0.34 in 100 code-switched
+ones. The pitch range of a sentence stays the same (13.7 and 13.6 semitones in Mandarin), so tones are kept.
+`info['chunks'][k]['pitch_slowed']` lists where chunk `k` was changed (seconds, semitones). The repair takes about 20 ms per
+second of audio on one CPU core. `Engine(pitch_speed=0)` (command line `--pitch-speed 0`) leaves the waveform as rendered.
+
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
 above the rest of the voice. In "Hotline" the pitch of "line" reached 366 Hz on a voice that sits near 220 Hz, which
@@ -101,8 +119,10 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
-floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
-again, the stream only the noise of the block it is about to send. In 30 English sentences streamed with `block=20`
+floating-point rounding (< 1e-4), except where the pitch is repaired. At a pitch break `synth()` draws the noise on both
+sides of it again, the stream only the noise of the block it is about to send. A glide is slowed down by the same rule, but
+the cycles can be cut at another place, and a stretch that reaches over the end of a block leaves with the next one (8 % of
+the blocks, at most 0.14 s of audio in our test). In 30 English sentences streamed with `block=20`
 (0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech without the repair and none with it. 6 % of the blocks were
 rendered more than once. Such a block takes 2 to 4 times as long to make. Whether it is still ready in time for live
 playback has not been measured. Use a longer `block` or `pitch_retries=1` when the machine has little time to spare.

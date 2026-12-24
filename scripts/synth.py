@@ -30,6 +30,7 @@ def main():
     ap.add_argument('--pauses', choices=('model', 'punct'), default=None, help="pauses inside a text: model = the plan of the timing model (default), punct = at punctuation marks only (default of a small bundle with 0 blocks)")
     ap.add_argument('--end-pause', default=None, help='SECONDS, the least silence after the last word of each chunk (default: the engine default, 0.3); off = the planned end')
     ap.add_argument('--pitch-retries', type=int, default=None, help='how often the noise around a pitch break (a voice crack) is drawn again (default: the engine default, 3); 0 = not checked')
+    ap.add_argument('--pitch-speed', type=float, default=None, help='slow down glides of the pitch that are faster than this many semitones per second (default: the engine default, 100); 0 = left as rendered')
     ap.add_argument('--device', default='cuda:0'); ap.add_argument('--stream', action='store_true', help='use the streaming generator (prints the time to first audio)')
     ap.add_argument('--flow-dtype', default='float32', choices=['float32', 'float16', 'bfloat16'], help='precision of the flow (float16: faster on a GPU, docs/inference.md)')
     ap.add_argument('--mlx', action='store_true', help='Apple silicon: run the flow and the text encoder with MLX (use with --device mps; docs/inference.md)')
@@ -49,6 +50,8 @@ def main():
         opt['pauses'] = a.pauses
     if a.pitch_retries is not None:
         opt['pitch_retries'] = a.pitch_retries
+    if a.pitch_speed is not None:
+        opt['pitch_speed'] = a.pitch_speed
     if a.end_pause is not None:
         opt['end_pause'] = None if a.end_pause.strip().lower() in ('off', 'none') else float(a.end_pause)
     t0 = time.time(); eng = Engine(device=a.device, **opt); print(f'engine loaded in {time.time() - t0:.0f} s', file=sys.stderr)

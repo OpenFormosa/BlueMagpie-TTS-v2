@@ -51,18 +51,23 @@ def pitch(y):
     return f0[np.arange(n), path], at + size // 2
 
 
+def level(y, at=None):
+    """the level in dB in a window of 32 ms around the samples `at` (None: every 5 ms)"""
+    y = np.asarray(y, np.float64); w = np.hanning(513)[1:]; power = np.lib.stride_tricks.sliding_window_view(np.pad(y * y, 256), 512)
+    return 10 * np.log10(power[np.arange(0, len(y), HOP) if at is None else at] @ (w / w.sum()) + 1e-12)
+
+
 def pitch_breaks(y):
     """[(sample, size of the step in semitones)] of the pitch breaks of waveform y (16 kHz), in order"""
     y = np.asarray(y, np.float64); f0, at = pitch(y)
     if not len(f0):
         return []
-    w = np.hanning(513)[1:]; w = w / w.sum(); power = np.lib.stride_tricks.sliding_window_view(np.pad(y * y, 256), 512)      # level in a 32 ms window
-    level = 10 * np.log10(power[at] @ w + 1e-12); loud = np.percentile(10 * np.log10(power[np.arange(0, len(y), HOP)] @ w + 1e-12), 95) - BELOW
+    now, loud = level(y, at), np.percentile(level(y), 95) - BELOW
     edge = np.flatnonzero(np.diff(np.r_[0, (f0 > 0).astype(int), 0])); inside = np.zeros(len(f0), bool)
     for a, b in zip(edge[0::2], edge[1::2]):
         inside[a + EDGE:max(a + EDGE, b - EDGE)] = True
     step = np.abs(np.diff(12 * np.log2(np.maximum(f0, 1))))
-    k = np.flatnonzero((step > SEMITONES) & inside[1:] & inside[:-1] & (level[1:] > loud))
+    k = np.flatnonzero((step > SEMITONES) & inside[1:] & inside[:-1] & (now[1:] > loud))
     return [(int(at[i + 1]), float(step[i])) for i in k]
 
 
