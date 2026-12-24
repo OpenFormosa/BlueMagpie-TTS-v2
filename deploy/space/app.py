@@ -142,8 +142,9 @@ def after_fork() -> None:
 
 
 def gpu_seconds(p: dict, voices) -> int:
-    """GPU time to reserve. ZeroGPU charges what is used, but stops a request at this limit."""
-    return min(60, 25 + p['chars'] // 8 + int(p['duration'] or 0) // 4)
+    """GPU time to reserve. ZeroGPU charges what is used, but stops a request at this limit, so leave room for a rough voice:
+    a chunk whose pitch breaks is rendered up to 7 times (engine.PITCH_RETRIES)."""
+    return min(75, 25 + p['chars'] // 5 + int(p['duration'] or 0) // 4)
 
 
 @spaces.GPU(duration=gpu_seconds)
