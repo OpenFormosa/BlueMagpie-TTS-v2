@@ -16,6 +16,7 @@
 !renderer-v4/*.py
 !renderer-v5/*.py
 !renderer-v5/mfa_py.sh
+!renderer-v5/word_tones.tsv
 !renderer-v5/mfa_lite/*.py
 !renderer-v6/*.py
 !renderer-v6/mfa_py.sh
