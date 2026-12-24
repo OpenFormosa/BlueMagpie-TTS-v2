@@ -86,8 +86,17 @@ python scripts/build_small.py --layers 0 --text sentences.txt --styles descripti
   (`styles.safetensors`). Other descriptions go through a linear map, which explains 68 % of the variance of their vectors.
   Even with stored vectors a description slows the speech less: seven tones with one fixed voice made six sentences 4 % longer
   with the full bundle and 5 % with 12 blocks, but under 1 % with none. Use `rate` for that.
-- **Speed.** Without the blocks a short sentence (6 to 12 characters) takes 0.97 s instead of 1.02 s on 4 cores. The renderer and
-  the VAE take nearly all of the time, so the gain is in memory and size, not in speed.
+- **Speed.** Without the blocks a short sentence (6 to 12 characters) takes 0.97 s instead of 1.02 s on 4 cores
+  (`pitch_retries=0`). The renderer and the VAE take nearly all of the time, so the gain is in memory and size, not in speed.
+
+## Pitch breaks
+
+Without the [repair](inference.md) the bundles have about as many pitch breaks as the full one: 2.3 per 10 s of loud
+speech in the 300 Mandarin sentences with the full bundle, 2.1 with 12 blocks and 2.1 with none. The repair is on by
+default. In the ten clips with the most breaks among a third of the 400 sentences, it took them from 14 to 2 (12
+blocks) and from 20 to 0 (none). Four of ten short sentences were rendered a second time with 0 blocks, which took up
+to 1.8 s instead of about 1 s on 4 cores. `Engine(pitch_retries=0)` turns it off when the first answer has to come at
+a fixed time.
 
 ## Limits
 
