@@ -167,14 +167,14 @@ def normalise(text):
     return parse(text).text
 
 
-def load_renderer(path):
+def load_renderer(path, device=None):
     """a renderer checkpoint as {'ema': state, 'args': training arguments}: a .pt file of train_v6.py, or .safetensors with renderer_config.json beside it"""
     path = Path(path)
     if path.suffix == '.safetensors':
         from safetensors.torch import load_file
         cfg = path.with_name('renderer_config.json'); state = load_file(str(path)); args = json.loads(cfg.read_text())['args'] if cfg.exists() else {}
         if any(k.endswith(small.Q) for k in state):            # a small bundle: 8-bit weights
-            return dict(ema=small.unpack(state), args=args, packed=state)
+            return dict(ema=small.unpack(state, empty=device is not None and torch.device(device).type == 'cpu'), args=args, packed=state)
         return dict(ema=state, args=args)
     return torch.load(path, map_location='cpu', weights_only=True)
 
@@ -198,7 +198,7 @@ class Engine:
         if prior and not Path(prior).exists() and self.small:  # the small bundle has no voice prior: its default voice stands in
             prior = None
         self.default_voice = np.load(G / 'default_voice.npy') if self.small else None
-        ck = load_renderer(renderer)
+        ck = load_renderer(renderer, dev)
         self.renderer_path = renderer
         ck_args = ck.get('args', {})
         self.has_stress = 't1' in ck.get('args', {})            # trained with prominence labels (train_v4c.py)
@@ -213,7 +213,7 @@ class Engine:
             self.system, meta, _ = build_system_v4(V2_INIT, ck['ema'], dev); self.vocab = meta['phone_vocabulary']
         enable_known(self.system); self.system.eval().requires_grad_(False)
         if 'packed' in ck and dev.type == 'cpu':
-            small.use_8bit(self.system, ck['packed'])
+            del ck['ema']; small.trim_memory(); small.use_8bit(self.system, ck['packed'])
         del ck
         self.has_rec = hasattr(self.system.flow, 'rec_in'); self.rec = None; self.set_rec(rec)      # v6f: recording condition as an input of its own
         self.nan_mode, self._nan_attempt = False, 0

@@ -61,12 +61,13 @@ def pack(state, names, half=True):
     return out
 
 
-def unpack(packed, dtype=torch.float32, others=torch.float32):
-    """the state dict of a packed one: the 8-bit weights in `dtype`, the other float tensors in `others` (None = as they are stored)"""
+def unpack(packed, dtype=torch.float32, others=torch.float32, empty=False):
+    """the state dict of a packed one: the 8-bit weights in `dtype`, the other float tensors in `others` (None = as they are stored).
+    empty: zeros that take no memory in the place of the 8-bit weights, for a module that gets them from use_8bit right after"""
     out = {}
     for k, v in packed.items():
         if k.endswith(Q):
-            out[k[:-len(Q)]] = (v.float() * packed[k[:-len(Q)] + S][:, None]).to(dtype)
+            out[k[:-len(Q)]] = torch.zeros(1, 1, dtype=dtype).expand(v.shape) if empty else (v.float() * packed[k[:-len(Q)] + S][:, None]).to(dtype)
         elif not k.endswith(S):
             out[k] = v.to(others) if others is not None and v.is_floating_point() else v
     return out
@@ -103,14 +104,14 @@ class Embedding8(nn.Module):
 
 
 def use_8bit(module, packed, prefix=''):
-    """replace the linear layers of `module` whose weights are in `packed` by Linear8; -> how many"""
+    """replace the linear layers of `module` whose weights are in `packed` by Linear8; every one of `packed` must be used"""
     n = 0
     for name, m in list(module.named_modules()):
         for child, layer in list(m.named_children()):
             key = f'{prefix}{name}.{child}.weight' if name else f'{prefix}{child}.weight'
             if isinstance(layer, nn.Linear) and key + Q in packed:
                 setattr(m, child, Linear8(packed[key + Q], packed[key + S], layer.bias)); n += 1
-    return n
+    assert n == sum(k.endswith(Q) for k in packed), f'{n} of the 8-bit weights have a layer'
 
 
 # ---------------------------------------------------------------- text encoder
@@ -171,7 +172,7 @@ def load_semvae(path, device='cpu'):
     with safe_open(str(path), 'pt') as f:
         a = json.loads(f.metadata()['args']); packed = {k: f.get_tensor(k) for k in f.keys()}
     g = SemVAE(a['latent_dim'], a['enc_dim'], a['dim'], a['inter'], a['n50'], a['n100'], a.get('window', 'centered-past'))
-    g.load_state_dict(unpack(packed))
-    if torch.device(device).type == 'cpu':
+    cpu = torch.device(device).type == 'cpu'; g.load_state_dict(unpack(packed, empty=cpu))
+    if cpu:
         use_8bit(g, packed)
     return g.to(device).eval().requires_grad_(False)
