@@ -27,10 +27,10 @@ Two sets of sentences written for the release test. None of them was used in tra
 |---|---:|---|
 | Taiwan Mandarin, character error rate | 1.03 % | 0.73 to 1.35 % |
 | Same sentences, `rate=0.75` (measured speed 0.76×) | 1.06 % | 0.72 to 1.41 % |
-| Same sentences, `rate=1.6` (measured speed 1.52×) | 1.79 % | 1.33 to 2.30 % |
+| Same sentences, `rate=1.6` (measured speed 1.52×) | 1.76 % | 1.31 to 2.26 % |
 | Code-switching, error rate | 3.46 % | 2.04 to 4.91 % |
 | Code-switching, English-word accuracy | 89.0 % | 83.9 to 93.7 % |
-| Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.581 to 0.640 |
+| Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.581 to 0.639 |
 
 Measured on 2026-12-24 with the weights of that date, on a Mac with `Engine(device='mps', mlx=True)`. The engine repairs
 pitch breaks by default ([docs/inference.md](../docs/inference.md)), and these numbers include that. The starting noise
@@ -45,12 +45,14 @@ and seeds ([UTMOS](https://github.com/sarulab-speech/UTMOS22), an automatic natu
 | Test | Earlier | 2026-12-24 | Difference, 95 % CI |
 |---|---:|---:|---|
 | UTMOS, Taiwan Mandarin (300) | 3.43 | 3.69 | +0.22 to +0.30 |
-| UTMOS, code-switching (100) | 3.34 | 3.73 | +0.32 to +0.46 |
-| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | −0.28 to +0.28 points |
-| Code-switching, error rate | 4.01 % | 3.46 % | −1.92 to +0.88 points |
+| UTMOS, code-switching (100) | 3.34 | 3.74 | +0.33 to +0.47 |
+| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | −0.30 to +0.28 points |
+| Code-switching, error rate | 4.01 % | 3.46 % | −1.87 to +0.83 points |
 
-The repair of pitch breaks alone (`pitch_retries=3` against `0`, same weights) changes UTMOS by +0.02 to +0.05 on Taiwan
-Mandarin and +0.03 to +0.08 on code-switching. No error rate changes significantly.
+The first version of the repair (only steps between two 5 ms frames, up to 3 new renderings) changed UTMOS by +0.02 to
++0.05 on Taiwan Mandarin and by +0.03 to +0.08 on code-switching, against no repair with the same weights. The present
+version also looks for jumps within 20 ms and renders up to 6 times more. This moved the mean UTMOS by less than 0.01. No
+error rate changed significantly in either step.
 
 Every error rate also counts the recognizer's own mistakes. The most common errors in this run were homophones
 (她 / 他) and hyphenated English words such as Wi-Fi, which the recognizer writes differently from the reference.

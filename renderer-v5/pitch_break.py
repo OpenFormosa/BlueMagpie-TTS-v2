@@ -12,8 +12,8 @@ to pitch distance, particularly in speech").  There are two kinds of breaks, bot
   - a jump of more than 3 semitones within 20 ms, one latent frame.  A person needs at least 124 ms for 4 semitones (Xu and Sun, 2002,
     "Maximum speed of pitch change and how it may relate to speech").  But the pitch also moves this fast in a falling tone and next to a
     consonant, in recordings of people as well.  So a jump only counts if the voice stays at the new pitch and the level goes on as before.
-    Per minute of audio, in the same English sentences: people 0.4, the renderer without any check 7.6, with a check for steps only 3.8, with
-    both 1.0.
+    Per minute of audio, in the same English sentences: people 0.4, the renderer without any check 8.0, with a check for steps only 3.2, with
+    both 0.1.
 
 NumPy only, about 30 ms per second of audio on one CPU thread.  The pitch track is the autocorrelation method of Boersma (1993), "Accurate
 short-term analysis of the fundamental frequency and the harmonics-to-noise ratio of a sampled sound", with Praat's default costs."""
