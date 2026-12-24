@@ -9,7 +9,8 @@ ZeroGPU starts a process with a GPU for a request and has none the rest of the t
 the first request, while `spaces` emulates CUDA; the process of a request is a fork of this one with the weights moved to
 the GPU. Nothing a visitor sends is written to disk or logged by this program.
 
-    HF_TOKEN   secret of the Space: a read token of an account that has accepted the model's access form
+    /weights   the model repository, mounted read-only (README.md). It is gated, so visitors cannot read it
+    HF_TOKEN   without that mount: secret of the Space, a read token of an account that has accepted the model's access form
     TTS_FAKE=1 tones instead of the model, to try the page anywhere (python app.py)
 """
 from __future__ import annotations
@@ -45,18 +46,23 @@ for p in (HERE, HERE.parent / 'demo'):                  # as built by build.sh, 
 from synthesis import BAD_PARAMS, MESSAGES, WARM_UP, Limits, NoWatermark, Reject, classify, parse_request, prepare, public_config, run  # noqa: E402
 
 LIM = Limits()
+MOUNT = Path(os.environ.get('TTS_WEIGHTS', '/weights'))
 ZERO = os.environ.get('SPACES_ZERO_GPU', '').lower() in ('1', 't', 'true')
 TEXT_LM, TEXT_LM_COMMIT = 'OpenFormosa/barbet-1b-structured-sft', '25f6d3f1b6e0ce24e14c6f57ea12fc5d461df521'      # as deploy/demo/install.sh
 
 
 # ---------------------------------------------------------------------------------------------- the engine, before any request
 def fetch_weights() -> None:
-    """Weights and front-end models to the Space's own disk. AF_BUNDLE set: a bundle that is already there."""
+    """Weights from the mounted model repository, or downloaded; the text encoder and the front-end models are public.
+    AF_BUNDLE set: a bundle that is already there, with its own text encoder."""
     from huggingface_hub import snapshot_download
     assets = CODE / 'assets'
     if 'AF_BUNDLE' not in os.environ:
-        os.environ['AF_BUNDLE'] = snapshot_download('OpenFormosa/BlueMagpie-TTS-v2', local_dir=assets / 'BlueMagpie-TTS-v2',
-                                                    ignore_patterns=['aligners/*', '*.md', 'samples/*'])
+        if (MOUNT / 'renderer.safetensors').exists():
+            os.environ['AF_BUNDLE'] = str(MOUNT)
+        else:
+            os.environ['AF_BUNDLE'] = snapshot_download('OpenFormosa/BlueMagpie-TTS-v2', local_dir=assets / 'BlueMagpie-TTS-v2',
+                                                        ignore_patterns=['aligners/*', '*.md', 'samples/*'])
         lm = assets / 'barbet-1b-structured-sft'
         snapshot_download(TEXT_LM, revision=TEXT_LM_COMMIT, local_dir=lm)
         (lm / 'resolved_commit.txt').write_text(TEXT_LM_COMMIT + '\n')
