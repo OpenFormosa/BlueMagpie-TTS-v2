@@ -76,24 +76,32 @@ moves next to a consonant do not count, because people make them as well. Where 
 breaks add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the same to the
 sample as without the check.
 
-Breaks per minute of audio in 93 English sentences, with the weights of 2026-12-24 on a CPU:
+Breaks per minute of audio in 93 English sentences with two seeds each (21 minutes), with the weights of 2026-12-24 on a Mac
+(`device='mps'`, `mlx=True`):
 
 | | Without the check | With it | People, same sentences |
 |---|---:|---:|---:|
-| Steps between two 5 ms frames | 12.3 | 0.5 | 5.6 |
-| Jumps within 20 ms | 7.6 | 0.5 | 0.4 |
-| Jumps within 20 ms, read from Praat's pitch track | 10.2 | 5.0 | 2.4 |
+| Steps between two 5 ms frames | 14.9 | 0.4 | 5.6 |
+| Jumps within 20 ms | 8.0 | 0.1 | 0.4 |
 
-The first two rows are counted with the check itself, so they only show what it could not get rid of. The last row is an
-independent count with the same rule. Praat's track shows more places; most of them are next to a consonant, at a short
-gap in the voicing, or close to the 3 semitones.
+These rows are counted with the check itself, so they only show what it could not get rid of. An independent count of the
+jumps from Praat's pitch track falls less: from 10.2 to 5.0 per minute, against 2.4 in the recordings of people. It was made
+with an 8-bit copy of the renderer on a CPU. Praat's track shows more places; most of them are next to a consonant, at a
+short gap in the voicing, or close to the 3 semitones.
 
 `info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 30 ms per second
-of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. In the same sentences with
-other seeds, 41 % of the chunks were rendered once, 47 % 2 to 4 times and 11 % 5 to 7 times. A short sentence of one chunk
-can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`) renders a
-chunk at most 4 times and leaves about twice as many breaks. `pitch_retries=0` turns the check off, as before 2026-12-24.
-The self-anchoring pass is not checked, so a seed keeps its voice.
+of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder:
+
+| Renderings of a chunk | 1 | 2 to 4 | 5 to 7 | Mean |
+|---|---:|---:|---:|---:|
+| English (372 chunks) | 38 % | 58 % | 3 % | 2.0 |
+| Taiwan Mandarin (300 chunks) | 56 % | 43 % | 1 % | 1.6 |
+| Code-switching (100 chunks) | 68 % | 32 % | 0 % | 1.5 |
+
+With the 8-bit copy of the renderer on a CPU, 11 % of the English chunks were rendered 5 to 7 times. A short sentence of one
+chunk can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`)
+renders a chunk at most 4 times. Of 1,286 clips it left a break in 46, the default in 12. `pitch_retries=0` turns the check
+off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed keeps its voice.
 
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
@@ -162,9 +170,9 @@ Measured with the release weights, `synth()`, default arguments (8 flow steps, `
 | one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
 | CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
 
-All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With it a chunk is rendered
-1.4 times (code-switching), 1.5 times (Mandarin) or 1.7 times (English) on average, and 60 sentences on a busy Mac took 1.3
-times as long (95 % interval 1.2 to 1.4).
+All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With it, 20 sentences on a
+busy Mac took 1.4 times as long (95 % interval 1.25 to 1.62). None of them needed more than 3 new renderings. Six sentences
+that did took 3.0 times as long (2.7 to 3.2).
 
 Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved
@@ -176,17 +184,17 @@ The flow is sampled by [renderer-v5/fast_flow.py](../renderer-v5/fast_flow.py): 
 the conditional and unconditional passes of guidance run as one batch. In float32 the latent is the one `model_v2.sample`
 gives, to rounding (127 dB SNR, `release/fast_flow_check.py`). `Engine(flow_dtype=torch.float16)` (command line
 `--flow-dtype float16`) runs the flow under autocast: faster on a GPU, 62 dB against float32 (`bfloat16`: 42 dB). The
-watermark runs on the engine's device, without `torch.compile` (AudioSeal recompiles for every new length, which made
+watermark runs on the engine's device, without `torch.compile` (it recompiles for every new length, which made
 the compiled path slower for speech).
 
-RTX 4090 and Intel Core i7-14700 (28 threads), PyTorch 2.15, default arguments; 20 different sentences, each once after
+One NVIDIA GPU and a CPU with 28 threads, PyTorch 2.15, default arguments; 20 different sentences, each once after
 one warm-up sentence, so every length is new:
 
 | | 20 sentences, median | 91 characters (21 s of speech) | 165 characters (38 s) |
 |---|---:|---:|---:|
-| RTX 4090, before `fast_flow.py` and the watermark change | 0.59 s | 1.32 s | 2.29 s |
-| RTX 4090 | 0.25 s | 0.72 s | 1.10 s |
-| RTX 4090, `flow_dtype=torch.float16` | 0.20 s | 0.50 s | 0.76 s |
+| GPU, before `fast_flow.py` and the watermark change | 0.59 s | 1.32 s | 2.29 s |
+| GPU | 0.25 s | 0.72 s | 1.10 s |
+| GPU, `flow_dtype=torch.float16` | 0.20 s | 0.50 s | 0.76 s |
 | CPU, before | 9.2 s | 32.7 s | 49.2 s |
 | CPU | 8.0 s | 31.1 s | 48.4 s |
 

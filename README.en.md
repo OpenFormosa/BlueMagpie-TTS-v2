@@ -146,7 +146,7 @@ All numbers come from automatic scoring. There is no human listening test. No te
 | Voice similarity ↑ | One 3 to 6 s reference clip from each of 50 speakers; CAM++ speaker embedding cosine similarity | **0.61** |
 | Requested duration error ↓ | The timeline uses a 10 ms grid | **0 ms** |
 
-**Update, 2026-12-24:** New weights. The engine also finds places where the pitch suddenly jumps, which sound like a voice crack, and renders only that part again. The automatic naturalness score UTMOS (1 to 5) rises from 3.43 to 3.69 on Mandarin and from 3.34 to 3.73 on code-switching. If you downloaded before this date, fetch `renderer.safetensors` from Hugging Face again and update this code. Full comparison in [eval/README.md](eval/README.md).
+**Update, 2026-12-24:** New weights. The engine also finds places where the pitch suddenly jumps, which sound like a voice crack, and renders only that part again. The automatic naturalness score UTMOS (1 to 5) rises from 3.43 to 3.69 on Mandarin and from 3.34 to 3.74 on code-switching. If you downloaded before this date, fetch `renderer.safetensors` from Hugging Face again and update this code. Full comparison in [eval/README.md](eval/README.md).
 
 **How to read this:** Out of every 100 Mandarin characters, the recognizer mishears about 1. This includes the recognizer's own mistakes. Fast speech has slightly more errors, so listen before you use it. Voice similarity is a machine judgment, not how alike two voices sound to people. The score uses the same CAM++ model that the engine uses to clone a voice, so it may be optimistic. This release has no automatic Taigi score; see the [Taigi notes](docs/taiwanese.md).
 
@@ -157,7 +157,7 @@ All numbers come from automatic scoring. There is no human listening test. No te
 | One NVIDIA GPU | 2.5 s | 3.0 s |
 | CPU, 12 threads | 8.5 s | 24.7 s |
 
-Short sentences carry a fixed cost from the default self-anchoring: the first chunk is rendered once to fix the voice. Pass `voice=` when you reuse a voice to skip this step. Loading the engine takes another 10 s to 1 min. This table was measured before the repair of voice cracks, which takes about 30% more time on average; `Engine(pitch_retries=0)` turns it off.
+Short sentences carry a fixed cost from the default self-anchoring: the first chunk is rendered once to fix the voice. Pass `voice=` when you reuse a voice to skip this step. Loading the engine takes another 10 s to 1 min. This table was measured before the repair of voice cracks, which takes about 40% more time on average and up to three times as long for a few difficult sentences; `Engine(pitch_retries=0)` turns it off.
 
 The test sentences and the scoring method are in [eval/](eval/). Training data is not released.
 
