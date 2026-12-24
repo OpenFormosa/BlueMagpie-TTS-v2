@@ -5,7 +5,9 @@ Runs in the MFA environment (no torch):  $PY_MFA frontend.py <in.jsonl> <out.jso
                                          $PY_MFA frontend.py --serve                    (persistent; see serve())
 It is the training front end (barbet_speech.training.mfa_frontend.MandarinFrontend, pinned dictionary + G2P + memo) without
 the aligner: where MFA picked one of several pronunciations by listening, inference takes the one MFA chose most often for
-that word in the training corpus (data/pron_stats.json, pron_stats.py), else the dictionary's most probable one; integers are read as cardinals unless they start with 0 (digit sequence).
+that word in the training corpus (data/pron_stats.json, pron_stats.py), else the dictionary's most probable one. For some
+words that choice has another tone than the usual reading in Taiwan; word_tones.tsv gives the tones of those words. Integers are
+read as cardinals unless they start with 0 (digit sequence).
 Output per row: words = [{span, phones, token, n_candidates}], token = index (in the transcript-only prompt) of the token
 holding the word's last character -- the binding rule of training; prefix_token = the token leading silence is bound to.
 With `phones` in the input (MFA's choice, <silence> included) the row also gets `match` (same spoken phones)."""
@@ -20,6 +22,14 @@ TEXT_LM = os.environ.get('AF_TEXT_LM', str(BUNDLE / 'text_encoder' if (BUNDLE / 
 SNAPSHOT = Path(__file__).resolve().parent / 'mfa_frontend.py'      # the Mandarin front end of training (pinned dictionary + G2P + pronunciation memo)
 MFA_ROOT = BUNDLE / 'third_party/mfa_mandarin'; PINS = BUNDLE / 'tables/mfa_asset_pins.json'; MEMO = BUNDLE / 'tables/pronunciation_memo.json'
 STATS = BUNDLE / 'tables/pron_stats.json'      # merge of the pron_stats.py outputs (merge_stats.py)
+WORD_TONES = Path(__file__).resolve().parent / 'word_tones.tsv'      # word <tab> its tones in Taiwan, one digit per syllable (5 = neutral, a third tone before another one may be 2)
+TONE_MARKS = {'˥': '1', '˧˥': '2', '˨˩˦': '3', '˥˩': '4', '˩': '5', '˧': '5', '˨': '5'}
+
+
+def tones(phones):
+    """['pʰ', 'i˧˥', 'f', 'u˥'] -> '21'"""
+    marks = (''.join(c for c in p if c in '˥˦˧˨˩') for p in phones)
+    return ''.join(TONE_MARKS.get(m, '?') for m in marks if m)
 
 
 class Frontend:
@@ -31,6 +41,7 @@ class Frontend:
         self.f = module.MandarinFrontend(MFA_ROOT, TEXT_LM, pins['assets'], dict(path=str(MEMO), sha256=pins['memo_sha256']))
         self.keep_candidates = False
         self.stats = json.loads(STATS.read_text())['words'] if use_stats and STATS.exists() else {}
+        self.word_tones = dict(line.split('\t') for line in WORD_TONES.read_text(encoding='utf-8').splitlines())
         self.prob = defaultdict(dict)
         for line in (MFA_ROOT / 'dictionary/mandarin_taiwan_mfa.dict').read_text().splitlines():
             p = line.split('\t'); self.prob[p[0]][p[-1]] = float(p[1])
@@ -42,6 +53,7 @@ class Frontend:
             k = kinds.index('integer_cardinal') if 'integer_cardinal' in kinds else 0
             return c[k]['phones']
         w = entry['normalized_word']
+        c = [x for x in c if tones(x['phones']) == self.word_tones.get(w)] or c
         seen = self.stats.get(w)
         if seen:                                                    # what MFA chose most often for this word in the training corpus
             known = [x for x in c if ' '.join(x['phones']) in seen]

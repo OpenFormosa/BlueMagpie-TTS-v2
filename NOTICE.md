@@ -9,6 +9,7 @@ The weights and the frozen text encoder are downloaded separately (`scripts/down
 | CAM++ speaker verification model (3D-Speaker project): the ONNX file distributed with FunAudioLLM/CosyVoice, unchanged (sha256 `a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73`) | weights `third_party/campplus.onnx` | speaker embedding input; also scores voice similarity in `eval/` | Apache-2.0 |
 | CMU Pronouncing Dictionary | weights `third_party/cmudict.dict` | English lexicon | BSD-2-Clause |
 | Montreal Forced Aligner Mandarin dictionary `mandarin_taiwan_mfa` and G2P model | weights `third_party/mfa_mandarin/` | Mandarin readings of words | CC BY 4.0 (see its `ATTRIBUTION.md`) |
+| Phrase readings of McBopomofo (`BPMFMappings.txt`), checked against the phrase table of libchewing-data (`tsi.csv`) | `renderer-v5/word_tones.tsv` | tones of about 2,600 Mandarin words; only words on which both tables agree | MIT (McBopomofo); LGPL-2.1-or-later (libchewing-data, used as a check) |
 | Montreal Forced Aligner 3.4.3: `PhonetisaurusRewriter`, `ChineseTokenizer` (copied) | `renderer-v5/mfa_lite/` | text front end without Kaldi | MIT |
 | Pynini (with OpenFst), spacy-pkuseg, dragonmapper, hanziconv | main environment (`requirements.txt`) | text front end | their own licenses |
 | Montreal Forced Aligner, Kaldi | fine-tuning environment (`environment-frontend.yml`) | forced alignment for fine-tuning | their own licenses |

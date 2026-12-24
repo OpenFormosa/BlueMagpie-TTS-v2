@@ -31,6 +31,10 @@ as written.
 The Mandarin front end reads 唸 as 念 (niàn, the Taiwan reading; its dictionary only has diàn). A reading in the markup
 still wins: `[唸]{dian4}`. `Engine(read_as={})` turns this off.
 
+About 2,600 words are read with their tones in Taiwan, for example 雖然 (suī rán), 危險 (wéi xiǎn) and 企業 (qì yè). The list is
+`renderer-v5/word_tones.tsv`; without it the front end picked another tone for them. It holds only words with one reading, on
+which two phrase tables from Taiwan agree. A reading in the markup wins over the list.
+
 ## Examples
 
 ```python

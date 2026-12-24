@@ -1,11 +1,12 @@
 # Evaluation sentences
 
-Two sets of sentences written for the release test. None of them was used in training.
+Two sets of sentences written for the release test, neither of them used in training, and a set for the tones of single words.
 
 | File | Sentences | Content |
 |---|---:|---|
 | `zh_tw_300.txt` | 300 | Taiwan Mandarin, one sentence per line |
 | `cs_100.txt` | 100 | Mandarin with English words (163 English words in total) |
+| `tone_words.tsv` | 307 | words of `renderer-v5/word_tones.tsv` in a sentence, with the tone to listen for. `own_*`: written for this test, `cv_*`: Common Voice sentences (CC0), `zh_*` and `cs_*`: lines of the two sets above |
 
 ## Method
 
@@ -56,6 +57,24 @@ error rate changed significantly in either step.
 
 Every error rate also counts the recognizer's own mistakes. The most common errors in this run were homophones
 (她 / 他) and hyphenated English words such as Wi-Fi, which the recognizer writes differently from the reference.
+
+## Tones of single words (`tone_words.tsv`)
+
+The front end reads about 2,600 words with the tones of `renderer-v5/word_tones.tsv`. This set checks that the voice then says
+these tones. Each line has the word, the position of the character in the sentence, its tone in Taiwan and the tone the front
+end gave before. The same sentences and seeds, before and after, with the setup of the results above:
+
+| | Before | With the list | Difference, 95 % CI |
+|---|---:|---:|---:|
+| Heard with the tone in Taiwan rather than the earlier one (232 words) | 81.7 % | 92.7 % | +6.2 to +16.0 points |
+| UTMOS (307 sentences) | 3.680 | 3.697 | −0.011 to +0.045 |
+| Recognition errors, BlackBear-ASR (307 sentences) | 1.89 % | 1.41 % | −1.01 to 0.00 points |
+
+A small classifier hears the tone from Praat's pitch curve of the syllable and its neighbors. It was trained on other words
+of the same clips, tested on sentences it had not seen, and is right for 81 % of syllables out of four tones. So a single
+word can be judged wrongly, and only the averages count. Nobody has listened to this set yet.
+
+The list changes the reading in 36 of the 400 sentences of the two sets above. Their results were measured before it.
 
 ## Cross-pause pitch reset (`pitch_reset.py`)
 
