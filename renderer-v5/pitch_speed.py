@@ -1,27 +1,30 @@
-"""Pitch glides that no voice can make: slow them down in the waveform.
+"""Small voice cracks: places where the pitch moves faster than a voice can.  They are slowed down in the waveform.
 
-The renderer works in latent frames of 20 ms and has no pitch input.  Now and then the voice slides by 3 to 6 semitones within 10 to
-30 ms.  A person needs at least 124 ms for 4 semitones (Xu and Sun, 2002, "Maximum speed of pitch change and how it may relate to
-speech"), so this is heard as a small voice crack.  pitch_break.py finds the sudden jumps and has their noise drawn again.  What is left
-after that, and every glide that is too fast, is handled here without the model.
+The renderer works in latent frames of 20 ms and has no pitch input.  Now and then the voice moves by 3 to 6 semitones within 20 ms.
+A person needs at least 124 ms for 4 semitones (Xu and Sun, 2002, "Maximum speed of pitch change and how it may relate to speech"), so
+this is heard as a small voice crack.  pitch_break.py finds the sudden jumps and has their noise drawn again.  What is left after that
+is handled here without the model.
 
-limit(y) follows the glottal cycles of every loud voiced stretch and reads the pitch of each cycle.  The new contour is the mean of the
-lowest contour above it and the highest contour below it that move by at most `speed` semitones per second: a jump of h semitones turns
-into a glide of 2 h / speed seconds around the same place, and a contour that is slow enough stays as it is.  Where the two contours
-differ, the cycles are laid out again at the new distances and cross-faded (PSOLA).  Every changed stretch begins and ends on a cycle of
-the original, so the duration stays the same, and so does every sample outside of these stretches.
+limit(y) follows the glottal cycles of every loud voiced stretch and reads the pitch of each cycle.  A crack is a place where it moves by
+more than CRACK semitones within 20 ms.  Around it the new contour is the mean of the lowest contour above the old one and the highest
+contour below it that move by at most `speed` semitones per second: a jump of h semitones turns into a glide of 2 h / speed seconds around
+the same place.  There the cycles are laid out again at the new distances, and each copy fades into the next in the middle of the cycle
+(PSOLA).  Every changed stretch begins and ends on a cycle of the original, so the duration stays the same, and so does every sample
+outside of these stretches.  Fast tones and accents without a crack are left alone: slowing down every glide above 100 semitones per
+second changed twice as many samples and lowered the UTMOS score of Mandarin a little (-0.015, 95 % interval -0.024 to -0.006).
 
 NumPy only, about 20 ms per second of audio on one CPU thread."""
 import numpy as np
 
 from pitch_break import HOP, SR, level, pitch
 
-SPEED = 100.0                                          # semitones per second
+SPEED, FREE = 100.0, 1000.0                            # semitones per second allowed around a crack and elsewhere
+CRACK, WITHIN = 3.0, 0.021                             # a crack: the pitch moves by more than CRACK semitones within WITHIN seconds
 BELOW, ALIKE = 18.0, 0.6                               # what is left alone: cycles this many dB under the loud parts, or less similar to the next one
 EDGE, STEP = 0.015, 7.0                                # seconds at both ends of a voiced stretch; a larger step (octave, creak) divides a stretch
 LEAST, SAME = 0.4, 0.15                                # semitones: a stretch is only touched for a change of at least LEAST, and up to where it falls below SAME
 PAST, AHEAD, LONGEST = 4800, 1600, 4800                # samples, Stream: context before a block, audio needed after a sample to settle it, the most that is held back
-TAPS = 8                                               # half the length of the interpolation filter
+TAPS, FADE = 32, 0.4                                   # half the length of the interpolation filter; the part of a cycle, in the middle between two marks, where one copy fades into the next
 
 
 def cycles(y, f0, at, a, b, first):
@@ -52,10 +55,14 @@ def cycles(y, f0, at, a, b, first):
     return np.array([found[k] for k in order]), np.array([alike[k] for k in order[:-1]])
 
 
-def slow(t, s, speed):
-    """contour s (semitones) at the times t (seconds) -> the contour that moves by at most `speed` semitones per second"""
-    d = speed * np.abs(t[:, None] - t[None])
-    return 0.5 * ((s[None] + d).min(1) + (s[None] - d).max(1))
+def slow(t, s, speed, crack):
+    """contour s (semitones) at the times t (seconds) -> the same, but around every crack it moves by at most `speed` semitones per second"""
+    apart = np.abs(t[:, None] - t[None]); most = np.where(apart < WITHIN, np.abs(s[:, None] - s[None]), 0).max(1); there = most > crack      # the largest move within 20 ms of every cycle
+    if not there.any():
+        return s
+    around = (apart[:, there] < most[there] / speed + 0.01).any(1); way = np.where(around, speed, FREE); way = np.r_[0, np.cumsum((way[1:] + way[:-1]) / 2 * np.diff(t))]
+    d = np.abs(way[:, None] - way[None]); goal = 0.5 * ((s[None] + d).min(1) + (s[None] - d).max(1))
+    return goal
 
 
 def moved(y, a, n, shift):
@@ -78,12 +85,12 @@ def lay(y, out, marks, t, goal, first, last):
     for k in range(n):
         p, q = int(np.ceil(new[k])), int(np.ceil(new[k + 1]))
         if q > p:
-            fade = 0.5 - 0.5 * np.cos(np.pi * (np.arange(p, q) - new[k]) / (new[k + 1] - new[k]))
+            fade = 0.5 - 0.5 * np.cos(np.pi * np.clip(((np.arange(p, q) - new[k]) / (new[k + 1] - new[k]) - 0.5) / FADE + 0.5, 0, 1))
             out[p:q] = (1 - fade) * moved(y, p, q - p, old[k] - new[k]) + fade * moved(y, p, q - p, old[k + 1] - new[k + 1])
 
 
-def limit(y, speed=SPEED, start=0, loud=None):
-    """waveform (16 kHz) -> (the same with no pitch glide faster than `speed`, [(first sample, last sample, semitones)] of the changed stretches).
+def limit(y, speed=SPEED, start=0, loud=None, crack=CRACK):
+    """waveform (16 kHz) -> (the same with its cracks slowed down to `speed`, [(first sample, last sample, semitones)] of the changed stretches).
     Nothing before sample `start` is changed.  loud: the level (dB) of the loud parts, measured on y if None"""
     y = np.asarray(y); kind = y.dtype; y = y.astype(np.float64); out = y.copy(); f0, at = pitch(y); changed = []
     if not len(f0):
@@ -104,7 +111,7 @@ def limit(y, speed=SPEED, start=0, loud=None):
             for p, q in zip([i] + [k + 2 for k in cuts], [k - 2 for k in cuts] + [j]):
                 if q - p < 8:
                     continue
-                c, tc = s[p:q], t[p:q]; even = c.copy(); even[1:-1] = np.median(np.stack([c[:-2], c[1:-1], c[2:]]), 0); goal = slow(tc, even, speed)
+                c, tc = s[p:q], t[p:q]; even = c.copy(); even[1:-1] = np.median(np.stack([c[:-2], c[1:-1], c[2:]]), 0); goal = slow(tc, even, speed, crack)
                 if p and marks[p - 1] <= start - 1:                            # the cycle before was sent: go on from its pitch
                     goal = np.clip(goal, even[0] - speed * (tc - tc[0]), even[0] + speed * (tc - tc[0]))
                 far = np.convolve(np.abs(goal - even) > SAME, np.ones(5), 'same') > 0; here = np.flatnonzero(np.diff(np.r_[0, far.astype(int), 0]))
@@ -156,13 +163,14 @@ if __name__ == '__main__':          # python pitch_speed.py in.wav out.wav; with
                 parts.append(s.push(y[a:a + block], y[a + block:a + block + ahead], a + block >= len(y))[0]); assert len(s.held) <= LONGEST + AHEAD
             return np.concatenate(parts)
         for base in (110, 200, 320):
-            for size in (3, 6, -4):
-                for ms in (0, 10):                                             # too fast: slowed down around the same place, everything else untouched
+            for size in (4, 6, -4):
+                for ms in (0, 10):                                             # a crack: slowed down around the same place, everything else untouched
                     y = tone(base * 2 ** (size / 12 * np.clip((t - 1) / (ms / 1000 + 1e-6), 0, 1))); z, changed = limit(y); (a, b, _), = changed
                     assert len(z) == len(y) and abs((a + b) / 2 - SR) < 0.03 * SR and np.array_equal(z[:a], y[:a]) and np.array_equal(z[b:], y[b:]), (base, size, ms, changed)
                     for w in (z, stream(y, 3200, 1920), stream(y, 3200, 0), stream(y, 640, 0)):
                         assert len(w) == len(y) and fastest(w) < 1.05 * SPEED < fastest(y), (base, size, ms, fastest(y), fastest(w))
-            assert not limit(tone(base * 2 ** (np.clip((t - 1) / 0.1, 0, 1) / 2)))[1], base      # 6 semitones in 0.1 s: speech
-        y = tone(200 * 2 ** (np.sin(2 * np.pi * 8 * t) / 3))                   # a vibrato that never rests: nothing waits longer than LONGEST
+            for size, ms in ((6, 60), (2.5, 0)):                               # speech: a fast glide, a small step
+                assert not limit(tone(base * 2 ** (size / 12 * np.clip((t - 1) / (ms / 1000 + 1e-6), 0, 1))))[1], (base, size, ms)
+        y = tone(200 * 2 ** (np.sign(np.sin(2 * np.pi * 8 * t)) / 6))          # a crack every 62 ms: nothing waits longer than LONGEST
         assert fastest(limit(y)[0]) < 0.8 * fastest(y) and len(stream(y, 1280, 1920)) == len(y)
         print('ok')

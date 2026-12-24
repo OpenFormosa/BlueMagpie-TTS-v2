@@ -53,7 +53,7 @@ from prosody import phone_stats, syllabify, vowel_set  # noqa: E402
 from model_v4d import enable_known  # noqa: E402
 import fast_flow  # noqa: E402
 import small  # noqa: E402
-import pitch_speed as slow_glides  # noqa: E402
+import pitch_speed as pitch_glide  # noqa: E402
 from pitch_break import pitch_breaks, severity  # noqa: E402
 
 RUNS = G / 'renderer-v5/runs'                       # weights are assets (common.G), code is wherever this file is
@@ -106,9 +106,9 @@ PITCH_RETRIES = 3                                            # how often the noi
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 PITCH_BEFORE, PITCH_AFTER = 10, 5                            # latent frames (20 ms)
-PITCH_SPEED = slow_glides.SPEED                              # semitones per second: a glide of the pitch that is faster than this is slowed down in the waveform (pitch_speed.py).
-                                                             # What is no jump for PITCH_RETRIES can still move by 4 semitones within 20 ms.  A person needs at least 124 ms for
-                                                             # that.  0 = left as rendered.  Not applied to the self-anchoring pass either
+PITCH_SPEED = pitch_glide.SPEED                              # semitones per second: where the pitch moves by more than 3 semitones within 20 ms, it is slowed down to this in the
+                                                             # waveform (pitch_speed.py).  PITCH_RETRIES only sees jumps from one 5 ms frame to the next.  A person needs at least
+                                                             # 124 ms for 4 semitones.  0 = left as rendered.  Not applied to the self-anchoring pass either
 PITCH_CONTEXT, PITCH_AHEAD = 8000, 4                         # the check of a streamed block hears this many samples that were sent before it, and this many latent frames of the next
                                                              # block: a break is only certain when the vowel goes on for 30 ms after it
 REC = 'pristine'                                             # recording condition when the caller gives none (rec_presets.json): 'studio' beat unspecified at 16 steps (ab9 7 / 0 / 0),
@@ -983,7 +983,7 @@ class Engine:
                 if severity(again) < severity(found):
                     y, z, z0, found = y2, z2, new, again
         if self.pitch_speed:                                    # PITCH_SPEED
-            y, changed = slow_glides.limit(y, self.pitch_speed); y = np.clip(y, -1, 1); info['pitch_slowed'] = [(round(a / 16000, 3), size) for a, _, size in changed]
+            y, changed = pitch_glide.limit(y, self.pitch_speed); y = np.clip(y, -1, 1); info['pitch_slowed'] = [(round(a / 16000, 3), size) for a, _, size in changed]
         info['tail'] = dict(latent=z[:, -PREFIX_FRAMES:], hard=cond.hard[:, -min(PREFIX_FRAMES, z.shape[1]):], context=cond.context[:, -min(PREFIX_FRAMES, z.shape[1]):])
         return y, info
 
@@ -1011,7 +1011,7 @@ class Engine:
         vel = flow if self.flow_mlx is None else self.flow_mlx  # the velocity field (same call on both backends)
         z0 = self.start(cond, rb['latent_mask'], seed)
         cache = [z0[:, :0] for _ in range(steps)]; done = z0[:, :0]; emitted = 0; a = 0; first = True; K = info['skip']; heard = np.zeros(0, np.float32); info['pitch_breaks'] = [0, 0]
-        check = bool(self.pitch_retries or self.pitch_speed); slowed = slow_glides.Stream(self.pitch_speed) if self.pitch_speed else None; sent = 0; info['pitch_slowed'] = []
+        check = bool(self.pitch_retries or self.pitch_speed); slowed = pitch_glide.Stream(self.pitch_speed) if self.pitch_speed else None; sent = 0; info['pitch_slowed'] = []
         w = rb.get('tail_w'); part = lambda a, b: None if w is None else w[:, a:b]
         if K:                                                   # run the prefix frames through the trajectory once (nothing is emitted for them)
             c, u = cond.slice(0, K), un.slice(0, K); zk = z0[:, :K]
