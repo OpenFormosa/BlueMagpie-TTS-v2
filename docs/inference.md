@@ -23,7 +23,7 @@ and `info['description']` the description the model was given ([taiwanese.md](ta
 | `no_reference` | voice when neither `reference` nor `voice` is given: `'anchor'` (default; the first chunk is rendered once and its own voice is kept for every chunk — the most stable), `'prior'` (an embedding sampled from the voice prior: varied voices, reproducible by `seed`), `'none'` |
 | `seed` | noise seed; same input + same seed = same output |
 | `steps` | Euler steps of the flow: `None` (default) = 8, or the setting of the [small bundle](small.md) (4) |
-| `rate` | global speed factor (> 1 faster) |
+| `rate` | global speed factor (> 1 faster); with the default voice, a seed keeps the same voice at every rate |
 | `tempo` | tempo condition of the timing model: `None` (default) = estimated from `reference`, and with no reference not given at all (the model's own average for the voice and description); `(tau, pi)` = speaking tempo and amount of pausing in standard deviations of the training corpus (`tau` > 0 slower, `pi` > 0 more pauses); `'ref'` / `'none'` force either behaviour. `(0, 0)` is the corpus average, which is not the same as giving none (in one test with a voice from the prior, 20 sentences came out about 10 % faster) |
 | `duration` | exact length of the whole output in seconds |
 | `fit` | how speech fills a time window: `'fill'` stretch to the window, `'max'` only compress when too long, `'auto'` fill when the change is under 25 %, otherwise natural speed + silence |
@@ -82,8 +82,10 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
     play(block)                      # float32 blocks at 16 kHz
 ```
 
-Concatenated, the blocks equal the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
-`synth_stream`, because self-anchoring needs a whole first chunk before the first sample), up to floating-point rounding (< 1e-4).
+Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
+`synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
+floating-point rounding (< 1e-4). Each block is watermarked together with the audio around it, so the stream carries the
+watermark of the whole clip (samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
 
 ### Voices
 

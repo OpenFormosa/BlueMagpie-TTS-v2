@@ -1018,7 +1018,8 @@ class Engine:
             saved = self.tail_guidance, getattr(self, 'end_pause', END_PAUSE), getattr(self, 'end_pause_nan', END_PAUSE_NAN)
             self.tail_guidance = self.end_pause = self.end_pause_nan = None      # the anchor only picks the voice: rendered with cfg everywhere and the
             try:                                                   # planned end, as before; TAIL_GUIDANCE and END_PAUSE became defaults, so a seed keeps its voice
-                y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, rate, chunks[0]['ctl'])
+                # rate 1: the embedding carries the tempo of the anchor and the timing model follows it, so `rate` would count twice
+                y, _ = self.chunk(chunks[0]['text'], description, None, seed, steps, cfg, 1.0, chunks[0]['ctl'])
             finally:
                 self.tail_guidance, self.end_pause, self.end_pause_nan = saved
             emb = torch.from_numpy(self.cam(y))[None].to(self.dev)
