@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Check that visitors' text and the audio made from it never reach the disk.
+"""Check that visitors' text, their recordings and the audio made from them never reach the disk.
 
 strace watches every process of the demo server (the web server, the model processes and the text front end they
-start) while this script sends text in four ways: a normal job whose audio it downloads, a job that waits in line and
-is cancelled, a request cut off halfway, and an oversized request without a length header, and it opens a WebSocket
-for a job. If any server process opens a file for writing during that time, the file is listed and the script exits
+start) while this script sends requests in five ways: a normal job whose audio it downloads, a voice cloned from a
+recording and streamed over a WebSocket, a job that waits in line and is cancelled, a request cut off halfway, and an
+oversized request without a length header. If any server process opens a file for writing during that time, the file is listed and the script exits
 with 1. The server's own log (the file its stdout and stderr go to) is checked too: it must not get any of the visitor
 IP addresses the test sends (the way Cloudflare passes them), nor the test's text.
 
@@ -20,9 +20,11 @@ Only the standard library is used, so it runs with the system Python.
 from __future__ import annotations
 
 import argparse
+import array
 import base64
 import http.client
 import json
+import math
 import os
 import re
 import signal
@@ -74,6 +76,13 @@ def test_text() -> str:
 def body(text: str, **settings) -> bytes:
     return json.dumps({'text': text, 'lang': 'zh', 'voice': 'bright', 'seed': 0, 'rate': 1.0, **settings},
                       ensure_ascii=False).encode()
+
+
+def recording(seconds: float = 6.) -> str:
+    """A voice-like tone as the page sends a recording: base64 of 16 kHz mono 16-bit samples."""
+    wave = (sum(math.sin(2 * math.pi * 150 * h * n / 16000) / h for h in range(1, 12)) for n in range(int(16000 * seconds)))
+    loud = (3000 * (.55 + .45 * math.sin(2 * math.pi * 3 * n / 16000)) for n in range(int(16000 * seconds)))
+    return base64.b64encode(array.array('h', (int(a * b) for a, b in zip(wave, loud))).tobytes()).decode()
 
 
 def request(base: str, method: str, path: str, data: bytes | None = None, ip: str = '198.51.100.1') -> tuple[int, dict]:
@@ -128,6 +137,7 @@ def _is_server(pid: int, port: int) -> bool:
 
 
 def scenarios(base: str, text: str) -> None:
+    u = urllib.parse.urlsplit(base); host, port = u.hostname, int(u.port or 80)
     lanes = request(base, 'GET', '/api/status')[1].get('workers', 1)
     run = int(time.time()) % 200
 
@@ -140,54 +150,61 @@ def scenarios(base: str, text: str) -> None:
     code, a = request(base, 'GET', final['audio'], ip=f'198.51.100.{run}')
     print('   audio         ->', code, a.get('audio_bytes'), 'bytes')
 
-    # 2. fill every model process, then queue one more and cancel it while it waits
+    # 2. a cloned voice, streamed: a recording in, audio out while it is made (uvicorn would log the address of a WebSocket)
+    code, j = request(base, 'POST', '/api/jobs', body(text, voice='clone', recording=recording(), consent=True, stream=True),
+                      ip=f'198.51.106.{run}')
+    assert code == 200, (code, j)
+    s = socket.create_connection((host, port), timeout=60)
+    s.sendall((f'GET /api/jobs/{j["id"]}/ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+               f'Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n'
+               f'CF-Connecting-IP: 198.51.106.{run}\r\nX-Forwarded-For: 198.51.106.{run}\r\n\r\n').encode())
+    first, n = s.recv(4096), 0
+    while part := s.recv(65536):                     # the server closes the socket when the job is done
+        n += len(part)
+    s.close()
+    final = wait_final(base, j['id'])
+    print('2. cloned, stream ->', first.split(b'\r\n')[0].decode(errors='replace'), '|', n, 'bytes |', final['status'],
+          final.get('message', ''))
+    assert final['status'] == 'done' and final.get('voice_data') and n > 10000, final
+
+    # 3. fill every model process, then queue one more and cancel it while it waits
     busy = []
     for k in range(lanes):
         code, j = request(base, 'POST', '/api/jobs', body(text), ip=f'198.51.101.{(run + k) % 250}')
         assert code == 200, (code, j); busy.append(j['id'])
     code, j = request(base, 'POST', '/api/jobs', body(text), ip=f'198.51.102.{run}')
     assert code == 200, (code, j)
-    print('2. queued job    ->', j['status'], 'position', j.get('position'))
+    print('3. queued job    ->', j['status'], 'position', j.get('position'))
     request(base, 'POST', f'/api/jobs/{j["id"]}/cancel')
     print('   after cancel  ->', wait_final(base, j['id'])['status'])
     for b in busy:
         wait_final(base, b)
 
-    # 3. a request cut off halfway (the connection drops)
-    u = urllib.parse.urlsplit(base); host, port = u.hostname, u.port or 80
-    data = body(text)
-    s = socket.create_connection((host, int(port)))
+    # 4. a request with a recording, cut off halfway (the connection drops)
+    data = body(text, voice='clone', recording=recording(), consent=True)
+    s = socket.create_connection((host, port))
     s.sendall((f'POST /api/jobs HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n'
                f'CF-Connecting-IP: 198.51.103.{run}\r\nX-Forwarded-For: 198.51.103.{run}\r\n'
                f'Content-Length: {len(data)}\r\n\r\n').encode())
     s.sendall(data[:len(data) // 2]); time.sleep(1); s.close()
-    print('3. cut-off request -> connection closed halfway')
+    print('4. cut-off request -> connection closed halfway')
 
-    # 4. an oversized request with no length header (chunked): the server must stop reading at its cap
-    c = http.client.HTTPConnection(host, int(port), timeout=30)
+    # 5. an oversized request with no length header (chunked): the server must stop reading at its cap
+    c = http.client.HTTPConnection(host, port, timeout=30)
     c.putrequest('POST', '/api/jobs'); c.putheader('Transfer-Encoding', 'chunked')
     c.putheader('CF-Connecting-IP', f'198.51.104.{run}'); c.putheader('X-Forwarded-For', f'198.51.104.{run}')
     c.endheaders()
     status = 'connection closed by server'
     try:
-        for part in [body(text)[:-2]] + [b'a' * 65536] * 4:
+        for part in [body(text)[:-2]] + [b'a' * 65536] * 16:
             c.send(b'%x\r\n%s\r\n' % (len(part), part))
         c.send(b'0\r\n\r\n')
         status = c.getresponse().status
     except OSError:
         pass
-    print('4. oversized chunked request ->', status)
+    print('5. oversized chunked request ->', status)
     time.sleep(1)
     assert request(base, 'GET', '/healthz')[0] == 200
-
-    # a WebSocket for a job, as the page opens one (uvicorn would log the client's address when it is accepted)
-    code, j = request(base, 'POST', '/api/jobs', body(text), ip=f'198.51.106.{run}')
-    s = socket.create_connection((host, int(port)), timeout=30)
-    s.sendall((f'GET /api/jobs/{j["id"]}/ws HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
-               f'Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n'
-               f'CF-Connecting-IP: 198.51.106.{run}\r\nX-Forwarded-For: 198.51.106.{run}\r\n\r\n').encode())
-    print('   websocket       ->', s.recv(64).split(b'\r\n')[0].decode(errors='replace')); s.close()
-    wait_final(base, j['id'])
 
 
 def main() -> int:

@@ -1,0 +1,67 @@
+"""The Space with the model replaced by tones (needs gradio, spaces and torch, no weights):  pytest deploy/space"""
+import base64
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip('gradio'); pytest.importorskip('spaces')
+os.environ['TTS_FAKE'] = '1'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app  # noqa: E402
+
+app.ENG.delay = 0.
+
+
+def ask(**meta):
+    """(PCM bytes, number of pieces, last message) of one request."""
+    got = [json.loads(m) for m in app.synthesize(json.dumps({'text': '出門的時候記得順便把垃圾拿去丟。', **meta}))]
+    audio = [base64.b64decode(m['audio']) for m in got if 'audio' in m]
+    return b''.join(audio), len(audio), got[-1]
+
+
+def test_one_request():
+    pcm, pieces, last = ask()
+    assert pieces == 1 and last['status'] == 'done' and last['duration'] == pytest.approx(len(pcm) / 32000, abs=.01)
+    assert last['seconds'] >= 0 and 'first_audio' not in last and app.VOICES.keys() == {'bright', 'lively', 'calm'}
+
+
+def test_clone_and_stream():
+    x = base64.b64encode((np.sin(np.arange(64000) / 20) * 8000).astype('<i2').tobytes()).decode()
+    pcm, pieces, last = ask(voice='clone', recording=x, consent=True, stream=True)
+    assert pieces > 2 and last['status'] == 'done' and last['voice_data'] and last['first_audio'] <= last['seconds']
+    assert ask(voice='saved', embedding=last['voice_data'], consent=True)[2]['status'] == 'done'
+    assert '同意' in ask(voice='clone', recording=x)[2]['message']
+
+
+def test_refusals_and_errors():
+    assert '最多 200' in ask(text='好' * 201)[2]['message']
+    assert '標記' in ask(text='__markup__')[2]['message']
+    assert ask(text='__fail__')[2] == {'status': 'error', 'message': app.MESSAGES['error']}
+    for raw in ('', 'x', '[]'):
+        assert json.loads(list(app.synthesize(raw))[-1])['status'] == 'error'
+    quota = type('ZeroGPUQuotaExceeded', (Exception,), {})('no more')
+    assert '免費 GPU 時間用完' in app.explain(quota)[0]
+
+
+def test_page():
+    assert 'space.js' in app.PAGE and 'zaoseq.com' not in app.PAGE.split('<footer>')[1].split('<script>')[0]
+
+
+def test_built_folder_has_all_the_code(tmp_path):
+    build = subprocess.run(['bash', str(Path(__file__).with_name('build.sh')), str(tmp_path)], capture_output=True, text=True)
+    if 'uncommitted changes' in build.stdout:
+        pytest.skip('build.sh takes the code from the commit; commit first')
+    assert build.returncode == 0, build.stdout + build.stderr
+    code = 'import sys; sys.path.insert(0, sys.argv[1]); import engine; print(engine.__file__)'
+    run = subprocess.run([sys.executable, '-c', code, str(tmp_path / 'engine' / 'renderer-v5')], capture_output=True, text=True, cwd=tmp_path)
+    assert run.returncode == 0 and str(tmp_path) in run.stdout, run.stderr
+
+
+def test_zz_stops_for_good_without_the_watermark():
+    assert ask(text='__nowm__')[2]['message'] == app.MESSAGES['watermark']
+    assert ask()[2]['message'] == app.MESSAGES['watermark']

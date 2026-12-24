@@ -4,17 +4,26 @@
     TTS_DEMO_URL=http://127.0.0.1:8765 pytest deploy/demo/tests
 """
 import asyncio
+import base64
 import io
 import json
 import os
 import wave
 
 import httpx
+import numpy as np
 import pytest
 
 URL = os.environ.get('TTS_DEMO_URL', '')
 pytestmark = pytest.mark.skipif(not URL, reason='set TTS_DEMO_URL to a running demo server with TTS_FAKE=1')
 TEXT = '出門的時候記得順便把垃圾拿去丟。'
+
+
+def recording(seconds=4., level=.1):
+    """What the page sends for a recording: base64 of 16 kHz mono 16-bit samples."""
+    t = np.arange(int(16000 * seconds)) / 16000
+    x = level * np.sin(2 * np.pi * 180 * t) * (.6 + .4 * np.sin(2 * np.pi * 3 * t))
+    return base64.b64encode((x * 32767).astype('<i2').tobytes()).decode()
 
 
 async def submit(c, ip, **settings):
@@ -107,7 +116,7 @@ def test_limits():
             for k, raw in enumerate([b'not json', b'[1, 2]', b'\xff\xfe']):
                 r = await c.post(URL + '/api/jobs', content=raw, headers={'CF-Connecting-IP': f'10.1.3.{k}'})
                 assert r.status_code == 400
-            big = await c.post(URL + '/api/jobs', content=b'{"text": "' + b'a' * 20000 + b'"}',
+            big = await c.post(URL + '/api/jobs', content=b'{"text": "' + b'a' * 1_000_000 + b'"}',
                                headers={'CF-Connecting-IP': '10.1.4.1', 'Content-Type': 'application/json'})
             assert big.status_code == 413
             markup = await wait_done(c, (await submit(c, '10.1.5.1', text='__markup__')).json()['id'])
@@ -115,6 +124,93 @@ def test_limits():
             broken = await wait_done(c, (await submit(c, '10.1.5.2', text='__fail__')).json()['id'])
             assert broken['status'] == 'error' and 'detail' not in broken
             await wait_done(c, a.json()['id']); await wait_done(c, ok.json()['id'])
+    asyncio.run(run())
+
+
+def test_clone_then_keep_the_voice():
+    async def run():
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await submit(c, '10.4.0.1', voice='clone', recording=recording(), consent=True, description='語氣溫和')
+            assert r.status_code == 200, r.text
+            d = await wait_done(c, r.json()['id'])
+            assert d['status'] == 'done', d
+            v = np.frombuffer(base64.b64decode(d['voice_data']), '<f4')
+            assert v.shape == (192,) and abs(float(np.linalg.norm(v)) - 1) < 1e-3
+            r = await submit(c, '10.4.0.1', voice='saved', embedding=d['voice_data'], consent=True, seed=5)
+            again = await wait_done(c, r.json()['id'])
+            assert again['status'] == 'done' and again['voice_data'] == d['voice_data']
+            longest = await submit(c, '10.4.0.2', voice='clone', recording=recording(15), consent=True)
+            assert longest.status_code == 200, longest.text
+            await wait_done(c, longest.json()['id'])
+    asyncio.run(run())
+
+
+def test_clone_refusals():
+    async def run():
+        async with httpx.AsyncClient(timeout=30) as c:
+            ok, voice = recording(), base64.b64encode(np.ones(192, '<f4').tobytes()).decode()
+            bad = [(dict(voice='clone', recording=ok), '同意'), (dict(voice='clone', recording=ok, consent='yes'), '同意'),
+                   (dict(voice='clone', consent=True), '錄'), (dict(voice='clone', consent=True, recording='***'), '讀不懂'),
+                   (dict(voice='clone', consent=True, recording=recording(1.5)), '太短'),
+                   (dict(voice='clone', consent=True, recording=recording(15.5)), '讀不懂'),
+                   (dict(voice='clone', consent=True, recording=recording(level=.0005)), '沒有聲音'),
+                   (dict(voice='saved', embedding=voice), '同意'), (dict(voice='saved', consent=True), '聲音檔'),
+                   (dict(voice='saved', consent=True, embedding=voice[:100]), '聲音檔'),
+                   (dict(voice='saved', consent=True,
+                         embedding=base64.b64encode(np.full(192, np.nan, '<f4').tobytes()).decode()), '聲音檔')]
+            for k, (settings, word) in enumerate(bad):
+                r = await submit(c, f'10.4.1.{k}', **settings)
+                assert r.status_code == 400 and word in r.json()['detail'], (k, r.status_code, r.text)
+    asyncio.run(run())
+
+
+def test_every_option_is_accepted_and_checked():
+    async def run():
+        async with httpx.AsyncClient(timeout=30) as c:
+            good = [dict(duration=3), dict(text='{@0.0-2.0s}第一句。{@2.5-4.0s}第二句。', fit='max'), dict(steps=4), dict(cfg=1.5),
+                    dict(tau=1, pi=-1), dict(repair=False), dict(pauses='punct'), dict(lang='nan', text='逐家好。', place='臺北'),
+                    dict(text='[' + '好' * 200 + ']{x1.1}')]
+            jobs = [await submit(c, f'10.5.0.{k}', fake_delay=0, **g) for k, g in enumerate(good)]
+            assert all(r.status_code == 200 for r in jobs), [r.text for r in jobs]
+            done = [await wait_done(c, r.json()['id']) for r in jobs]
+            assert all(d['status'] == 'done' for d in done)
+            assert done[0]['duration'] == 3 and done[7]['place'] == '臺北'
+            bad = [dict(duration=61), dict(duration=.1), dict(fit='x'), dict(steps=3), dict(steps=40), dict(cfg=9), dict(tau=3),
+                   dict(steps=True), dict(place='月球'), dict(text='{9s}' * 7 + '好'), dict(text='[好]{11s 重}'), dict(text='好{0.1s}' * 90),
+                   dict(text='[]{重}{1s}')]
+            for k, settings in enumerate(bad):
+                r = await submit(c, f'10.5.1.{k}', **settings)
+                assert r.status_code == 400, (settings, r.status_code, r.text)
+    asyncio.run(run())
+
+
+def test_stream_sends_the_audio_while_it_is_made():
+    import websockets
+
+    async def follow(job_id):
+        pcm, states, first_at_running = b'', [], False
+        async with websockets.connect(URL.replace('http', 'ws') + f'/api/jobs/{job_id}/ws') as ws:
+            while not states or states[-1]['status'] not in ('done', 'error'):
+                m = await ws.recv()
+                if isinstance(m, bytes):
+                    assert not states or states[-1]['status'] != 'done'
+                    pcm += m; first_at_running = True
+                elif json.loads(m)['type'] == 'status':
+                    states.append(json.loads(m))
+        return pcm, states[-1], first_at_running
+
+    async def run():
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await submit(c, '10.6.0.1', stream=True, voice='clone', recording=recording(), consent=True, fake_delay=1)
+            pcm, last, live = await follow(r.json()['id'])
+            assert last['status'] == 'done' and live and last['voice_data'] and 0 <= last['first_audio'] <= last['seconds']
+            w = wave.open(io.BytesIO((await c.get(URL + last['audio'])).content))
+            assert w.readframes(w.getnframes()) == pcm                              # the stream is the same audio as the file
+            late, _, _ = await follow(r.json()['id'])                               # opened after the end: still all of it
+            assert late == pcm
+            r = await submit(c, '10.6.0.2', stream=True, text='__break__' + TEXT, fake_delay=1)
+            pcm, last, _ = await follow(r.json()['id'])
+            assert last['status'] == 'error' and len(pcm) in (0, 640 * 20)              # what was made before it failed, at most
     asyncio.run(run())
 
 
@@ -143,6 +239,7 @@ def test_page_config_and_unknown_jobs():
             assert page.status_code == 200 and 'BlueMagpie-TTS V2' in page.text
             cfg = (await c.get(URL + '/api/config')).json()
             assert [v['id'] for v in cfg['voices']] == ['bright', 'lively', 'calm'] and cfg['maxChars'] > 0
+            assert cfg['maxRef'] >= 10 and '臺北' in cfg['places'] and page.headers['permissions-policy'].count('microphone=(self)')
             assert (await c.get(URL + '/healthz')).status_code == 200
             assert 'bluemagpie_tts_demo_jobs_done_total' in (await c.get(URL + '/metrics')).text
             assert (await c.get(URL + '/api/jobs/nope')).status_code == 404
@@ -150,12 +247,13 @@ def test_page_config_and_unknown_jobs():
     asyncio.run(run())
 
 
-def test_zz_audio_without_watermark_is_never_served():
+@pytest.mark.parametrize('stream', [False, True])
+def test_zz_audio_without_watermark_is_never_served(stream):
     """Runs last: the stub process that answered without the watermark stops, and the server starts a new one."""
     async def run():
         async with httpx.AsyncClient(timeout=30) as c:
             workers = (await c.get(URL + '/api/status')).json()['workers']
-            d = await wait_done(c, (await submit(c, '10.3.0.1', text='__nowm__ 測試')).json()['id'])
+            d = await wait_done(c, (await submit(c, '10.3.0.1', text='__nowm__ 測試', stream=stream)).json()['id'])
             assert d['status'] == 'error' and '浮水印' in d['message'] and 'audio' not in d
             for _ in range(120):
                 if (await c.get(URL + '/api/status')).json()['ready'] == workers:

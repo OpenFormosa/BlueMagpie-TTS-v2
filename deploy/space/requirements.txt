@@ -1,0 +1,19 @@
+# The versions of the release test (requirements.txt of the repository). gradio and spaces come from README.md and ZeroGPU.
+torch==2.11.0
+torchaudio==2.11.0
+numpy==2.4.3
+scipy==1.18.1
+soundfile==0.14.0
+soxr==1.1.0
+safetensors==0.8.0
+transformers==5.24.1
+tokenizers==0.23.3
+jinja2==3.1.6
+onnxruntime==1.32.0
+einops==0.8.2
+pyyaml
+audioseal==0.2.1
+pynini==2.1.7
+spacy-pkuseg==1.0.2
+dragonmapper==0.3.0
+hanziconv==0.3.2
