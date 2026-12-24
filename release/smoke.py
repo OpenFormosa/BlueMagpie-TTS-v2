@@ -6,6 +6,7 @@ import json, sys, time
 from pathlib import Path
 import numpy as np, soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'renderer-v5'))
+import engine
 from engine import Engine
 dev = sys.argv[sys.argv.index('--device') + 1] if '--device' in sys.argv else 'cuda:0'
 args = [x for j, x in enumerate(sys.argv[1:], 1) if not x.startswith('--') and sys.argv[j - 1] != '--device']
@@ -33,5 +34,14 @@ for iid, text, kw in ITEMS:
         print(f"{iid:12s} {len(y) / 16000:5.1f} s  ({time.time() - t:5.1f} s)  {info.get('tw_text') or ''} {info.get('place') or ''}", flush=True)
     except Exception as exc:
         failed += 1; items.append(dict(id=iid, text=text, failed=repr(exc)[:200])); print(f'{iid:12s} FAILED {exc!r}'[:300], flush=True)
-(out / 'items.json').write_text(json.dumps(items, ensure_ascii=False, indent=1)); print('functions', len(ITEMS), 'failed', failed)
+text = ITEMS[1][1]; t = time.time(); peaks = []; check = engine.pitch_breaks      # the same sentence as a stream: the check for pitch breaks has to hear every block at its true level
+engine.pitch_breaks = lambda y: peaks.append(float(np.abs(y).max())) or check(y)
+try:
+    y = np.concatenate(list(eng.synth_stream(text, seed=0, block=20))); sf.write(out / 'stream.wav', y, 16000, subtype='PCM_16')
+    if not peaks or max(peaks) > 2 * np.abs(y).max():
+        raise RuntimeError(f'{len(peaks)} checks, loudest sample {max(peaks, default=0):.2f}, in the clip {np.abs(y).max():.2f}')
+    items.append(dict(id='stream', text=text, seconds=round(len(y) / 16000, 2), took=round(time.time() - t, 1))); print(f"{'stream':12s} {len(y) / 16000:5.1f} s  ({time.time() - t:5.1f} s)", flush=True)
+except Exception as exc:
+    failed += 1; items.append(dict(id='stream', text=text, failed=repr(exc)[:200])); print(f"{'stream':12s} FAILED {exc!r}"[:300], flush=True)
+(out / 'items.json').write_text(json.dumps(items, ensure_ascii=False, indent=1)); print('functions', len(items), 'failed', failed)
 sys.exit(1 if failed else 0)

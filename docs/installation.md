@@ -94,7 +94,7 @@ For offline machines also set `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1` after th
 ## Check the installation
 
 ```bash
-python release/smoke.py out/smoke --device cuda:0      # 12 functions; every line must end without FAILED
+python release/smoke.py out/smoke --device cuda:0      # 13 functions; every line must end without FAILED
 ```
 
 ## Troubleshooting
