@@ -63,6 +63,19 @@ cue), nor where the text sets that pause itself (`…。{0.5s}`). Long texts get
 setting, `Engine(end_pause_nan=None)`, off by default. The self-anchoring pass keeps the planned end, so a seed keeps
 its voice.
 
+`Engine(pitch_retries=3)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
+place in the middle of a loud vowel where the voice jumps by more than 3 semitones from one 5 ms frame to the next; it
+sounds like a voice crack ([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). Where there is one, only the
+noise from 0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 3 times. The
+rendering whose jumps add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the
+same to the sample as without the check. With the weights of 2026-12-24, Praat finds 3.1 breaks per 10 s of loud voiced
+speech in 93 English sentences without the check and 0.2 with it; people who read the same sentences have 1.1. The count
+goes from 2.7 to 0 in 100 code-switched sentences and from 1.7 to 0 in 50 Mandarin ones (people: 3.4 to 4.8).
+`info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 10 ms per second
+of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder. `Engine(pitch_retries=0)`
+(command line `--pitch-retries 0`) turns it off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed
+keeps its voice.
+
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
 above the rest of the voice. In "Hotline" the pitch of "line" reached 366 Hz on a voice that sits near 220 Hz, which
@@ -84,8 +97,14 @@ for block in eng.synth_stream('今天我們要講的是語音合成，就是讓�
 
 Concatenated, the blocks are the output of `synth()` with the same arguments and `no_reference='prior'` (the default of
 `synth_stream`, because self-anchoring needs a whole first chunk before the first sample). The speech is the same up to
-floating-point rounding (< 1e-4). Each block is watermarked together with the audio around it, so the stream carries the
-watermark of the whole clip (samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
+floating-point rounding (< 1e-4), except where a pitch break is repaired: `synth()` draws the noise on both sides of it
+again, the stream only the noise of the block it is about to send. In 30 English sentences streamed with `block=20`
+(0.4 s), Praat finds 2.9 breaks per 10 s of loud voiced speech without the repair and none with it. 6 % of the blocks were
+rendered more than once. Such a block takes 2 to 4 times as long to make. Whether it is still ready in time for live
+playback has not been measured. Use a longer `block` or `pitch_retries=1` when the machine has little time to spare.
+
+Each block is watermarked together with the audio around it, so the stream carries the watermark of the whole clip
+(samples within about 0.02 of `synth()`), and the last 40 ms of a block leave with the next one.
 
 ### Voices
 
@@ -110,7 +129,7 @@ Descriptions in training followed this pattern (other wordings also work):
 
 ```bash
 python scripts/synth.py "文字" -o out.wav [--reference ref.wav] [--description "..."] [--voice v.npy] [--save-voice v.npy]
-                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--end-pause 0.3 | off] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
+                        [--seed 0] [--steps 8] [--cfg 2.5 | linear:2.5:1.1] [--tail-guidance 1.0:0.2 | off] [--end-pause 0.3 | off] [--pitch-retries 3] [--rate 1.0] [--duration 3.0] [--device cpu] [--stream]
 python scripts/synth.py -f lines.txt -O outdir/        # one utterance per line
 ```
 
@@ -122,6 +141,10 @@ Measured with the release weights, `synth()`, default arguments (8 flow steps, `
 |---|---:|---:|---:|---|
 | one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
 | CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
+
+All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With it a chunk is rendered
+1.4 times (code-switching), 1.5 times (Mandarin) or 1.7 times (English) on average, and 60 sentences on a busy Mac took 1.3
+times as long (95 % interval 1.2 to 1.4).
 
 Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved

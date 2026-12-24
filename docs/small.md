@@ -30,10 +30,11 @@ In Python nothing changes: `Engine()` recognizes the small bundle by its `small.
 
 ## What it costs
 
-2026-12-24, CPU, one fixed voice for both bundles, seed = line number, the sentences of [eval/](../eval/). The recognizer is
-SenseVoice-Small, not the one of [eval/README.md](../eval/README.md), so compare the two columns with each other and not
-with the table there. Last column: 95 % interval of small minus full, paired by sentence (10,000 bootstrap resamples).
-[UTMOS](https://github.com/sarulab-speech/UTMOS22) is an automatic naturalness score from 1 to 5.
+2026-12-24, CPU, one fixed voice for both bundles, seed = line number, the sentences of [eval/](../eval/). The
+recognizer is SenseVoice-Small, not the one of [eval/README.md](../eval/README.md), so compare the two columns with each
+other and not with the table there. Both columns were measured without the repair of pitch breaks
+(`Engine(pitch_retries=0)`). Last column: 95 % interval of small minus full, paired by sentence (10,000 bootstrap
+resamples). [UTMOS](https://github.com/sarulab-speech/UTMOS22) is an automatic naturalness score from 1 to 5.
 
 | Test | Full, 8 steps | Small, 4 steps | Small minus full |
 |---|---:|---:|---|
