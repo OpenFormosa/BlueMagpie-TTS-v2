@@ -100,8 +100,8 @@ EN_STRESS = 'timing'                                         # where the primary
                                                              # 6 semitones above the median pitch of their sentence, 20 sentences x 2 seeds: English 14.5 % with
                                                              # 'both', 8.2 % with 'timing' (Mandarin 6.3 %); English words a recognizer found 46 / 60 and 45 / 60.
                                                              # No stress at all: 6.2 %, but 44 / 60 (Hotline, Production misread).  Engine(en_stress='both') = before
-PITCH_RETRIES = 6                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice suddenly jumps by more than
-                                                             # 3 semitones in a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
+PITCH_RETRIES = 6                                            # how often the noise around a pitch break is drawn again (pitch_break.py: the voice suddenly jumps to
+                                                             # another pitch in a loud vowel, heard as a voice crack).  The chunk is rendered, checked, and where it breaks only
                                                              # the noise from PITCH_BEFORE to PITCH_AFTER the break is new; the rendering whose breaks add up to the least is kept.
                                                              # 0 = not checked, as before 2026-12-24.  The self-anchoring pass is not checked, so a seed keeps its voice
 STREAM_RETRIES = 3                                           # at most this often for a block of a stream: the block has to be ready in time
