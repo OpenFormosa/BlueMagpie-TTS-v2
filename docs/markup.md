@@ -31,9 +31,17 @@ as written.
 The Mandarin front end reads 唸 as 念 (niàn, the Taiwan reading; its dictionary only has diàn). A reading in the markup
 still wins: `[唸]{dian4}`. `Engine(read_as={})` turns this off.
 
-About 2,600 words are read with their tones in Taiwan, for example 雖然 (suī rán), 危險 (wéi xiǎn) and 企業 (qì yè). The list is
-`renderer-v5/word_tones.tsv`; without it the front end picked another tone for them. It holds only words with one reading, on
-which two phrase tables from Taiwan agree. A reading in the markup wins over the list.
+The Mandarin front end reads with the tones of Taiwan:
+
+- About 2,700 words have their own line in `renderer-v5/word_tones.tsv`, for example 雖然 (suī rán), 危險 (wéi xiǎn) and
+  企業 (qì yè).
+- Everywhere else, a character never gets a tone that it does not have in Taiwan (`renderer-v5/char_tones.tsv`). The aligner that
+  gave the front end its readings sometimes chose such tones, for example 會 and 要 with a third tone.
+- Tones that change in connected speech are written as they are spoken: 不 before a fourth tone (不會, bú huì), 一 before a fourth
+  tone (一定, yí dìng) and before the others (一起, yì qǐ), and a third tone before another one (可以, ké yǐ). 一 keeps its first
+  tone where it counts or orders: 第一, 十一, 一月, 一樓. Punctuation between two words blocks the change.
+
+A reading in the markup wins over all of this: `[一]{yi1}起`.
 
 ## Examples
 

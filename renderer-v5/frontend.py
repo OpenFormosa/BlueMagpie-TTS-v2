@@ -6,8 +6,9 @@ Runs in the MFA environment (no torch):  $PY_MFA frontend.py <in.jsonl> <out.jso
 It is the training front end (barbet_speech.training.mfa_frontend.MandarinFrontend, pinned dictionary + G2P + memo) without
 the aligner: where MFA picked one of several pronunciations by listening, inference takes the one MFA chose most often for
 that word in the training corpus (data/pron_stats.json, pron_stats.py), else the dictionary's most probable one. For some
-words that choice has another tone than the usual reading in Taiwan; word_tones.tsv gives the tones of those words. Integers are
-read as cardinals unless they start with 0 (digit sequence).
+words that choice has another tone than the usual reading in Taiwan: spoken_tones() corrects it with word_tones.tsv and
+char_tones.tsv, and writes the tone changes of connected speech (tone sandhi). Integers are read as cardinals unless they start
+with 0 (digit sequence).
 Output per row: words = [{span, phones, token, n_candidates}], token = index (in the transcript-only prompt) of the token
 holding the word's last character -- the binding rule of training; prefix_token = the token leading silence is bound to.
 With `phones` in the input (MFA's choice, <silence> included) the row also gets `match` (same spoken phones)."""
@@ -23,7 +24,13 @@ SNAPSHOT = Path(__file__).resolve().parent / 'mfa_frontend.py'      # the Mandar
 MFA_ROOT = BUNDLE / 'third_party/mfa_mandarin'; PINS = BUNDLE / 'tables/mfa_asset_pins.json'; MEMO = BUNDLE / 'tables/pronunciation_memo.json'
 STATS = BUNDLE / 'tables/pron_stats.json'      # merge of the pron_stats.py outputs (merge_stats.py)
 WORD_TONES = Path(__file__).resolve().parent / 'word_tones.tsv'      # word <tab> its tones in Taiwan, one digit per syllable (5 = neutral, a third tone before another one may be 2)
+CHAR_TONES = Path(__file__).resolve().parent / 'char_tones.tsv'      # character <tab> the tones it has in Taiwan, the most frequent one first
 TONE_MARKS = {'˥': '1', '˧˥': '2', '˨˩˦': '3', '˥˩': '4', '˩': '5', '˧': '5', '˨': '5'}
+MARK_OF = {1: '˥', 2: '˧˥', 3: '˨˩˦', 4: '˥˩'}
+DIGITS = set('〇零一二三四五六七八九十')
+ONE_STAYS_BEFORE = DIGITS | set('月號号樓楼壘垒軍军級级審审中哥姐姊')      # 一 counts or orders and keeps its first tone: 一二三, 一月, 一號, 一樓, 一軍 ...
+ONE_STAYS_AFTER = DIGITS | set('第初之期週周拜')                          # ... 第一, 十一, 之一, 星期一
+ONE_CHANGES_AFTER = set('同每這这那有某另任哪下上前後后')                  # 一 at the end of these words is still followed by a measure word: 同一(個), 每一(次)
 
 
 def tones(phones):
@@ -42,6 +49,7 @@ class Frontend:
         self.keep_candidates = False
         self.stats = json.loads(STATS.read_text())['words'] if use_stats and STATS.exists() else {}
         self.word_tones = dict(line.split('\t') for line in WORD_TONES.read_text(encoding='utf-8').splitlines())
+        self.char_tones = dict(line.split('\t') for line in CHAR_TONES.read_text(encoding='utf-8').splitlines())
         self.prob = defaultdict(dict)
         for line in (MFA_ROOT / 'dictionary/mandarin_taiwan_mfa.dict').read_text().splitlines():
             p = line.split('\t'); self.prob[p[0]][p[-1]] = float(p[1])
@@ -137,6 +145,74 @@ class Frontend:
             self._homo = {p: w for p, (w, c) in best.items() if c >= 20}
         return self._homo.get(' '.join(phones))
 
+    def syllables(self, segment, words, aliases, phones):
+        """one entry per syllable: char, tone (0 = none written), word (index), phone (index of the phone with the tone mark), i (place
+        in the word), n (syllables of the word), span. None for a word whose tones cannot be matched with its characters"""
+        out = []
+        for k, (w, ph) in enumerate(zip(words, phones)):
+            entry = aliases[w['alias']]; span = w['source_span']; chars = segment[span[0]:span[1]]
+            if entry['kind'] == 'integer_reading_lattice':
+                chars = next(x['verbalization'] for x in entry['candidates'] if x['phones'] == ph)
+            nuclei = [i for i, p in enumerate(ph) if any(c in '˥˦˧˨˩' for c in p)]
+            if len(nuclei) == len(chars):
+                out += [dict(char=c, tone=int(t.replace('?', '0')), word=k, phone=i, i=n, n=len(chars), span=span)
+                        for n, (c, t, i) in enumerate(zip(chars, tones(ph), nuclei))]
+            elif len(chars) == 1 and not nuclei:                       # 的, 個, ...: neutral without a mark
+                out.append(dict(char=chars, tone=0, word=k, phone=None, i=0, n=1, span=span))
+            else:
+                out.append(None)
+        return out
+
+    def one(self, syllable, before, after, then):
+        """the tone of 一 in front of the syllable `after` (`then` = the character after that one)"""
+        s = syllable; first = before['char'] if before else ''
+        if after['char'] in ONE_STAYS_BEFORE or first in ONE_STAYS_AFTER or (after['char'], then) in (('年', '級'), ('年', '级')):
+            return 1
+        if after['char'] in '點点' and then in DIGITS:                  # a decimal
+            return 1
+        if s['n'] > 1 and s['i'] == s['n'] - 1 and first not in ONE_CHANGES_AFTER:      # 統一, 唯一, 萬一
+            return 1
+        return 2 if after['tone'] == 4 or after['char'] in '個个' else 4 if after['tone'] in (1, 2, 3) else 1
+
+    def spoken_tones(self, segment, words, aliases, phones):
+        """the phones of best() with the tones that are spoken in Taiwan, for one stretch of text.
+        1. A word of word_tones.tsv has the tones listed there. In any other word, a character with a tone that it does not have in
+           Taiwan (char_tones.tsv) gets its most frequent one.
+        2. Tone sandhi, which the training labels do not show (they hold the dictionary tones): 不 -> 2 before a fourth tone;
+           一 -> 2 before a fourth tone and 4 before the others, unless it counts or orders; a third tone -> 2 before a third tone
+           inside a word, and also before the next word if it is a word of its own. Punctuation between two words blocks this."""
+        syl = self.syllables(segment, words, aliases, phones)
+        for s in syl:
+            if s is None or s['tone'] not in MARK_OF:
+                continue
+            s['old'] = s['tone']; listed = self.word_tones.get(aliases[words[s['word']]['alias']].get('normalized_word'))
+            allowed = listed[s['i']] if listed and len(listed) == s['n'] else '' if listed else self.char_tones.get(s['char'], '')
+            if allowed and allowed != '5' and str(s['tone']) not in allowed and not (s['tone'] == 2 and '3' in allowed):
+                s['tone'] = int(allowed[0])
+            s['base'] = s['tone']
+        for j in range(len(syl) - 2, -1, -1):                          # from the end: what follows is already as it is spoken
+            s, after = syl[j], syl[j + 1]
+            if s is None or after is None or 'old' not in s:
+                continue
+            same = s['word'] == after['word']
+            if not same and s['span'][1] != after['span'][0]:
+                continue
+            if s['char'] == '不' and s['tone'] == 4:
+                if after['tone'] == 4 or after['tone'] in (0, 5) and self.char_tones.get(after['char'], '')[:1] == '4':      # 不是, with a weak 是
+                    s['tone'] = 2
+            elif s['char'] == '一' and s['tone'] == 1:
+                before = syl[j - 1] if j and syl[j - 1] and (syl[j - 1]['word'] == s['word'] or syl[j - 1]['span'][1] == s['span'][0]) else None
+                s['tone'] = self.one(s, before, after, syl[j + 2]['char'] if j + 2 < len(syl) and syl[j + 2] else '')
+            elif s['tone'] == 3 and (after.get('base') == 3 if same else s['n'] == 1 and after['tone'] == 3):
+                s['tone'] = 2
+        out = [list(p) for p in phones]
+        for s in syl:
+            if s and 'old' in s and s['tone'] != s['old']:
+                p = ''.join(c for c in out[s['word']][s['phone']] if c not in '˥˦˧˨˩') + MARK_OF[s['tone']]
+                if p in self.f.allowed_phones:
+                    out[s['word']][s['phone']] = p
+        return out
+
     def words(self, segment, offset):
         try:
             words, aliases = self.f.prepare(segment)
@@ -144,9 +220,10 @@ class Frontend:
             if getattr(exc, 'reason', '') == 'no_spoken_word_units':
                 return []
             raise
-        return [dict(span=[offset + w['source_span'][0], offset + w['source_span'][1]], phones=self.best(aliases[w['alias']]),
+        phones = self.spoken_tones(segment, words, aliases, [self.best(aliases[w['alias']]) for w in words])
+        return [dict(span=[offset + w['source_span'][0], offset + w['source_span'][1]], phones=phones[k],
                      n_candidates=len(aliases[w['alias']]['candidates']), word=aliases[w['alias']].get('normalized_word'),
-                     candidates=[x['phones'] for x in aliases[w['alias']]['candidates']] if self.keep_candidates else None) for w in words]
+                     candidates=[x['phones'] for x in aliases[w['alias']]['candidates']] if self.keep_candidates else None) for k, w in enumerate(words)]
 
     def __call__(self, text, overrides=()):
         """overrides = [[a, b, [syllables]]]: the characters text[a:b] are read as given (they form one word).
