@@ -217,7 +217,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
         </details>
       </div>
       <div id="t-more" hidden>
-        <label class="check" id="streambox"><input type="checkbox" id="stream"><span data-en="Play while it is being made (starts sooner for long texts)">邊合成邊播放，不用等整段做完</span></label>
+        <label class="check" id="streambox"><input type="checkbox" id="stream"><span data-en="No waiting: play while it is being made (streaming)">不想等？還沒做完就先播放（串流）</span></label>
         <label class="check"><input type="checkbox" id="punct"><span data-en="Pause only at punctuation">只在標點符號的地方停頓</span></label>
         <label class="check"><input type="checkbox" id="repair" checked><span data-en="Find and redo cracks in the voice">自動檢查並重做破音的地方</span></label>
         <div class="field"><label for="tau"><span data-en="Pace">步調</span>：<output id="tauout"></output></label><input type="range" id="tau" min="-2" max="2" step="0.5" value="0"></div>
@@ -403,7 +403,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
   }
   // after an example: do the same with the visitor's own text
   const MARKED = {拼音指定: 'read', 注音指定: 'read', 停頓: 'pause', 片段剛好幾秒: 'span', 片段快慢: 'speed', 重音: 'stress', 國語夾臺語: 'tailo', 臺羅指定: 'tailo', 字幕對時: 'srt'};
-  const useName = () => ({read: L('在我的文字裡改發音', 'Fix a word in my text'), pause: L('在我的文字裡加停頓', 'Add a pause to my text'), span: L('指定我的幾個字唸幾秒', 'Set the seconds for my words'), speed: L('把我的幾個字放慢或加快', 'Slow down or speed up my words'),
+  const useName = () => ({read: L('在我的文字裡改發音', 'Fix a word in my text'), pause: L('在我的文字裡停一下', 'Add a pause to my text'), span: L('指定我的幾個字唸幾秒', 'Set the seconds for my words'), speed: L('把我的幾個字放慢或加快', 'Slow down or speed up my words'),
     stress: L('在我的文字裡加重音', 'Stress a word in my text'), tailo: L('在我的文字裡夾臺語', 'Add Taiwanese to my text'), srt: L('匯入我的字幕檔', 'Use my own subtitle file')})[$('use').dataset.mark] || '';
   $('use').onclick = () => { const m = $('use').dataset.mark; if (m === 'srt') return $('srtfile').click(); if (mine) $('mine').click(); openMark(m); };
   function showMine() { $('mine').hidden = $('mine2').hidden = !mine; }
@@ -460,6 +460,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       b.onclick = () => { openTool(name, p[0]); if (!MARKS[p[0]]) $('scope').children[parts.indexOf(p)].focus(); }; return b;
     }));
     for (const id of ['t-rate', 't-tone', 't-length', 't-more']) $(id).hidden = id !== what;
+    placeStream();
     $('t-mark').hidden = !MARKS[what]; $('tool').hidden = !name; closeMark(); if (MARKS[what]) startMark(what); reveal($('tool'));
   }
   const openMark = m => openTool(Object.keys(TOOLS).find(k => TOOLS[k].some(p => p[0] === m)), m);
@@ -514,7 +515,11 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
   function updateCount() {
     const n = spoken($('text').value.trim());
     $('count').textContent = n + ' / ' + cfg.maxChars + L(' 字', ''); $('count').classList.toggle('over', n > cfg.maxChars);
-    const long = n >= 60; $('longbox').hidden = !long; (long ? $('longbox') : $('t-more')).prepend($('streambox'));      // a long text takes a moment, so the choice comes to the visitor
+    placeStream(n >= 60);
+  }
+  let long = false;
+  function placeStream(now = long) {                                          // a long text takes a moment, so the choice comes to the visitor, unless its own box is open
+    long = now; const near = long && $('t-more').hidden; $('longbox').hidden = !near; (near ? $('longbox') : $('t-more')).prepend($('streambox'));
   }
   function setText(v) { $('text').value = v; caret = null; say(''); note = null; updateCount(); }
   function say(msg) { $('textnote').textContent = msg; $('textnote').hidden = !msg; }
