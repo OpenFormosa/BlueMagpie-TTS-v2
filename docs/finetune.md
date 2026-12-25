@@ -64,6 +64,9 @@ NPROC=8 bash launch.sh train_v6.py --outdir runs/my-voice --init-v4 ../assets/Bl
   English phones with lexical stress, the language-model token of every word) and the bilingual aligner of the bundle
   (`aligners/mfa-cs-a.zip`) times the phones. Rows that the front end cannot read or that do not align cleanly are
   dropped (3 of 24 in our check); the counts are printed.
+* The aligner decides when a phone starts and which dictionary pronunciation was said. The tone labels then go through the
+  same rules as at inference (tones used in Taiwan, tone changes of 一, 不 and third tones), so the network is trained on the
+  labels that it will be given. Tables aligned before 2026-12-25 hold plain dictionary tones: align them again.
 * `--en-stress --rec --nan-units 200` recreate the phone table and inputs of the released network and must be given.
   The renderer keeps all 420 unit rows of the checkpoint (`model_v6.build_system_v6`): 200 rows of the unit path that
   the release does not use, then the 122 Tâi-lô rows and the 98 sandhi rows of `nan/tl_phones.py`.
