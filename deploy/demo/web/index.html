@@ -166,11 +166,11 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
     <label class="check" id="consentbox" hidden><input type="checkbox" id="consent"><span data-en="This is my own voice, or the speaker has clearly agreed. I will not use it to impersonate anyone.">這是我自己的聲音，或我已經取得聲音本人的明確同意。我不會用它冒充別人。</span></label>
     <div class="box" id="describe" hidden></div>
 
-    <button type="button" class="tune" id="toolbtn" aria-expanded="false" aria-controls="tools" data-en="Fine-tune&lt;small&gt;Speed, tone, seconds, pronunciation, pauses, subtitles, advanced&lt;/small&gt;">調整唸法<small>語速、語氣、秒數、發音、停頓、重音、字幕、進階參數</small></button>
+    <button type="button" class="tune" id="toolbtn" aria-expanded="false" aria-controls="tools" data-en="Fine-tune&lt;small&gt;Speed, tone, seconds, pronunciation, pauses, subtitles, advanced (seed)&lt;/small&gt;">調整唸法<small>語速、語氣、秒數、發音、停頓、重音、字幕、進階（seed）</small></button>
     <div class="ex tools" id="tools" role="group" aria-label="調整唸法" data-en-al="Fine-tune" hidden>
       <button type="button" data-t="rate" aria-expanded="false" aria-controls="tool" data-en="Speed&lt;small&gt;Faster or slower, all or a few words&lt;/small&gt;">語速<small>講快一點、慢一點，整段或幾個字</small></button>
       <button type="button" data-t="tone" aria-expanded="false" aria-controls="tool" data-en="Tone&lt;small&gt;Happy, calm, in your words&lt;/small&gt;">說話語氣<small>開心、平靜，用文字寫</small></button>
-      <button type="button" data-t="length" aria-expanded="false" aria-controls="tool" data-en="Length&lt;small&gt;Exact seconds, for video&lt;/small&gt;">總共幾秒<small>整段剛好幾秒，配合影片</small></button>
+      <button type="button" data-t="length" aria-expanded="false" aria-controls="tool" data-en="Length&lt;small&gt;For example exactly 10 seconds, to fit a video&lt;/small&gt;">總共幾秒<small>例如做成剛好 10 秒，配合影片長度</small></button>
       <button type="button" data-t="read" data-m="read" aria-expanded="false" aria-controls="tool" data-en="Fix a word&lt;small&gt;With Zhuyin or pinyin&lt;/small&gt;">改正發音<small>字唸錯了，用注音或拼音改</small></button>
       <button type="button" data-t="pause" data-m="pause" aria-expanded="false" aria-controls="tool" data-en="Pause&lt;small&gt;Where, and for how long&lt;/small&gt;">停頓一下<small>在哪裡停、停幾秒</small></button>
       <button type="button" data-t="stress" data-m="stress" aria-expanded="false" aria-controls="tool" data-en="Emphasis&lt;small&gt;Say one word stronger&lt;/small&gt;">強調重音<small>選一個字，唸重一點</small></button>
@@ -812,7 +812,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       $('keep').textContent = L('下一句也用這個人的聲音', 'Same voice for the next sentence');
       $('why').hidden = !note; $('why').textContent = note ? L(...note) : '';
       const m1 = note && note[2]; $('use').hidden = !m1; $('use').dataset.mark = m1 || ''; $('use').textContent = useName();
-      $('keep').hidden = !m.voice_data || lastRun.voice === 'saved'; $('savebox').hidden = !m.voice_data; $('voicenotice').hidden = !fromPerson(lastRun);
+      $('keep').hidden = !m.voice_data || lastRun.voice === 'saved'; $('savebox').hidden = !m.voice_data || lastRun.voice !== 'saved'; $('voicenotice').hidden = !fromPerson(lastRun);
       $('again').textContent = lastRun.voice === 'random' ? L('換一個聲音', 'Another voice') : L('不滿意？再唸一次', 'Not happy? Try again');
       show('result'); track('demo_result', {latency_seconds: m.seconds, audio_seconds: m.duration, first_audio: m.first_audio});
       if (navigator.vibrate) navigator.vibrate(15);
@@ -843,7 +843,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
   $('keep').onclick = () => {
     const person = fromPerson(lastRun), name = lastRun.voice === 'saved' ? state.saved.name : L(...NAMES[lastRun.voice]) + (lastRun.voice === 'random' ? ' ' + lastRun.seed : '');
     setSaved(submit.run.voice, name, true); state.saved.person = person; track('demo_keep_voice', {voice: lastRun.voice});
-    $('keep').textContent = L('✓ 下一句就用這個人的聲音', '✓ The next sentences use this voice');
+    $('keep').textContent = L('✓ 下一句就用這個人的聲音', '✓ The next sentences use this voice'); $('savebox').hidden = false;      // the file comes second, so nobody takes it for the sound file
   };
   $('savevoice').onclick = () => {
     const a = document.createElement('a'), u = URL.createObjectURL(npy(unb64(submit.run.voice))); a.href = u; a.download = 'bluemagpie-voice.npy'; document.body.appendChild(a); a.click(); a.remove();
