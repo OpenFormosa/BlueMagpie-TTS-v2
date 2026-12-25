@@ -16,9 +16,10 @@ Three rules, all for places at most 18 dB below the loud parts of the clip.  A p
     voice breaks it is irregular for an instant.  Windows of 50 ms then find no pitch, the break looks like the end of one voiced stretch and
     the start of the next, and the two rules above keep away from both.  The finer track goes on through it.  It also shows the small sudden
     steps, mostly where a nasal or a liquid meets a vowel.  A slow move of 2 semitones is hardly noticed in speech ('t Hart, 1981,
-    "Differential sensitivity to pitch distance, particularly in speech"), a step inside a vowel is.
+    "Differential sensitivity to pitch distance, particularly in speech"), but people almost never make such a sudden one: with Praat 0.5 per
+    minute, the renderer without any check 9.3.
 
-NumPy only, about 40 ms per second of audio on one CPU thread.  pitch() is the autocorrelation method of Boersma (1993), "Accurate short-term
+NumPy only, about 35 ms per second of audio on one CPU thread.  pitch() is the autocorrelation method of Boersma (1993), "Accurate short-term
 analysis of the fundamental frequency and the harmonics-to-noise ratio of a sampled sound", fine() Praat's cross-correlation method, both with
 Praat's default costs."""
 import numpy as np

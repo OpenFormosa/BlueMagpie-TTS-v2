@@ -68,40 +68,44 @@ else. The default, `'model'`, is the plan of the timing model. Use it when the c
 with a [small bundle without the language model](small.md#without-the-language-model), where it is the default.
 
 `Engine(pitch_retries=6)`, the default, listens to every chunk for pitch breaks after it is rendered. A pitch break is a
-place in a loud vowel where the voice suddenly jumps by more than 3 semitones; it sounds like a voice crack
-([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). There are two kinds: a step from one 5 ms frame to the
-next, and a jump within 20 ms after which the voice stays at the new pitch while the vowel goes on. Falling tones and fast
-moves next to a consonant do not count, because people make them as well. Where there is a break, only the noise from
-0.2 s before it to 0.1 s after it is drawn again and the chunk is rendered once more, up to 6 times. The rendering whose
-breaks add up to the least is returned. Voice and timing stay the same, and a chunk without a break is the same to the
-sample as without the check.
+place in a loud vowel where the voice suddenly jumps to another pitch; it sounds like a voice crack
+([renderer-v5/pitch_break.py](../renderer-v5/pitch_break.py)). The check looks for steps of more than 3 semitones from one
+5 ms frame to the next, and for jumps of more than 3 semitones within 20 ms after which the voice stays at the new pitch while
+the vowel goes on. A second, finer pitch track shows such jumps where the voice is lost for an instant, and moves of more
+than 2 semitones within 10 ms. Falling tones, and fast moves where the voice starts or stops, do not count, because people
+make them as well. Where there is a break, only the noise from 0.2 s before it to 0.1 s after it is drawn again and the chunk
+is rendered once more, up to 6 times. The rendering whose breaks add up to the least is returned. Voice and timing stay the
+same, and a chunk without a break is the same to the sample as without the check.
 
 Breaks per minute of audio in 93 English sentences with two seeds each (21 minutes), with the weights of 2026-12-24 on a Mac
 (`device='mps'`, `mlx=True`):
 
-| | Without the check | With it | People, same sentences |
-|---|---:|---:|---:|
-| Steps between two 5 ms frames | 14.9 | 0.4 | 5.6 |
-| Jumps within 20 ms | 8.0 | 0.1 | 0.4 |
+| | Without the check | 2026-12-24 | With the finer track | People, same sentences |
+|---|---:|---:|---:|---:|
+| Jumps of more than 3 semitones that REAPER and WORLD both show | 6.7 | 2.4 | 1.7 | 1.7 |
+| Breaks that the check itself finds | 23.4 | 5.1 | 0.7 | 7.1 |
 
-These rows are counted with the check itself, so they only show what it could not get rid of. An independent count of the
-jumps in the same clips, from Praat's pitch track (cross-correlation), falls less: from 12.4 to 3.7 per minute, against 2.4
-in the recordings of people. Praat's track shows more places; most of them are next to a consonant, at a short gap in the
-voicing, or close to the 3 semitones.
+[REAPER](https://github.com/google/REAPER) and
+[WORLD](https://github.com/JeremyCCHsu/Python-Wrapper-for-World-Vocoder) are pitch trackers that the check does not use. The
+second row only shows what the check could not get rid of. Half of what it finds in recordings of people is octave jumps and
+very low pitch, as in creaky voice. In 100 Mandarin sentences the finer track lowers the first row from 3.0 to 1.1 per
+minute, in 100 code-switching sentences from 2.8 to 1.0; other recordings of people reading Mandarin have 1.6 to 1.7. The
+falling tone falls as far as before (4.0 semitones). In none of the three sets did UTMOS fall or an error rate change
+significantly.
 
-`info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 30 ms per second
+`info['chunks'][k]['pitch_breaks']` lists the breaks of every rendering of chunk `k`. The check takes about 35 ms per second
 of audio on one CPU core, and a new rendering takes one more pass of the flow and the decoder:
 
 | Renderings of a chunk | 1 | 2 to 4 | 5 to 7 | Mean |
 |---|---:|---:|---:|---:|
-| English (372 chunks) | 38 % | 58 % | 3 % | 2.0 |
-| Taiwan Mandarin (300 chunks) | 56 % | 43 % | 1 % | 1.6 |
-| Code-switching (100 chunks) | 68 % | 32 % | 0 % | 1.5 |
+| English (372 chunks) | 31 % | 62 % | 8 % | 2.4 |
+| Taiwan Mandarin (100 chunks) | 36 % | 58 % | 6 % | 2.0 |
+| Code-switching (100 chunks) | 41 % | 55 % | 4 % | 2.0 |
 
-With the 8-bit copy of the renderer on a CPU, 11 % of the English chunks were rendered 5 to 7 times. A short sentence of one
-chunk can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`)
-renders a chunk at most 4 times. Of 1,286 clips it left a break in 46, the default in 12. `pitch_retries=0` turns the check
-off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed keeps its voice.
+With the 8-bit copy of the renderer on a CPU, 18 % of 133 English chunks were rendered 5 to 7 times. A short sentence of one
+chunk can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`) renders a
+chunk at most 4 times. It would have left a break in 39 of the 572 chunks in the table, the default left one in 13.
+`pitch_retries=0` turns the check off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed keeps its voice.
 
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
 renderer gets the same vowel without the stress mark. With the mark, the renderer pushed stressed English vowels far
@@ -170,9 +174,10 @@ Measured with the release weights, `synth()`, default arguments (8 flow steps, `
 | one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
 | CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
 
-All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With it, 20 sentences on a
-busy Mac took 1.4 times as long (95 % interval 1.25 to 1.62). None of them needed more than 3 new renderings. Six sentences
-that did took 3.0 times as long (2.7 to 3.2).
+All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With the repair of 2026-12-24,
+20 sentences on a busy Mac took 1.4 times as long (95 % interval 1.25 to 1.62). None of them needed more than 3 new renderings.
+Six sentences that did took 3.0 times as long (2.7 to 3.2). The finer pitch track of 2026-12-25 adds 17 to 21 % to the number of
+renderings.
 
 Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved
