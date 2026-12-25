@@ -27,15 +27,14 @@ Two sets of sentences written for the release test, neither of them used in trai
 
 | Test | Result | 95 % CI |
 |---|---:|---|
-| Taiwan Mandarin, character error rate | 1.08 % | 0.76 to 1.44 % |
-| Same sentences, `rate=0.75` (measured speed 0.76×) | 1.11 % | 0.78 to 1.49 % |
-| Same sentences, `rate=1.6` (measured speed 1.53×) | 1.66 % | 1.23 to 2.12 % |
-| Code-switching, error rate | 2.46 % | 1.42 to 3.68 % |
-| Code-switching, English-word accuracy | 90.2 % | 85.2 to 94.5 % |
-| Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.581 to 0.639 |
+| Taiwan Mandarin, character error rate | 1.06 % | 0.74 to 1.41 % |
+| Same sentences, `rate=0.75` (measured speed 0.76×) | 1.08 % | 0.76 to 1.46 % |
+| Same sentences, `rate=1.6` (measured speed 1.53×) | 1.64 % | 1.18 to 2.10 % |
+| Code-switching, error rate | 2.64 % | 1.53 to 3.91 % |
+| Code-switching, English-word accuracy | 89.6 % | 84.6 to 94.1 % |
+| Voice cloning, speaker similarity (100 outputs) | 0.609 | 0.579 to 0.636 |
 
-Measured on 2026-12-25 with the weights of 2026-12-24, on a Mac with `Engine(device='mps', mlx=True)`. The voice cloning row was
-measured one day earlier, before the front end wrote the tones below. The engine repairs
+Measured on 2026-12-25 with the weights of 2026-12-24, on a Mac with `Engine(device='mps', mlx=True)`. The engine repairs
 pitch breaks by default ([docs/inference.md](../docs/inference.md)), and these numbers include that. The starting noise
 depends on the device, so other machines give slightly different numbers. Measured speed is the total length at rate 1
 divided by the total length at that rate. Results published before this date came from the earlier weights on another
@@ -47,18 +46,21 @@ the same sentences and seeds ([UTMOS](https://github.com/sarulab-speech/UTMOS22)
 
 | Test | Earlier | 2026-12-24 | 2026-12-25 | Last against earlier, 95 % CI |
 |---|---:|---:|---:|---|
-| UTMOS, Taiwan Mandarin (300) | 3.43 | 3.69 | 3.72 | +0.25 to +0.32 |
-| UTMOS, code-switching (100) | 3.34 | 3.74 | 3.76 | +0.34 to +0.49 |
-| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | 1.08 % | −0.20 to +0.30 points |
-| Code-switching, error rate | 4.01 % | 3.46 % | 2.46 % | −2.97 to −0.27 points |
+| UTMOS, Taiwan Mandarin (300) | 3.43 | 3.69 | 3.71 | +0.24 to +0.32 |
+| UTMOS, code-switching (100) | 3.34 | 3.74 | 3.77 | +0.36 to +0.50 |
+| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | 1.06 % | −0.20 to +0.28 points |
+| Code-switching, error rate | 4.01 % | 3.46 % | 2.64 % | −2.83 to −0.09 points |
 
-Between 2026-12-24 and 2026-12-25 only the front end changed, and none of these four results moved significantly. Speech became
-3 to 4 % longer: the timing model gives the corrected syllables more time (see below).
+Between 2026-12-24 and 2026-12-25 the tones of the front end and the repair of pitch breaks changed, and none of these four
+results moved significantly. Speech became 3 to 4 % longer: the timing model gives the corrected syllables more time (see below).
 
 The first version of the repair (only steps between two 5 ms frames, up to 3 new renderings) changed UTMOS by +0.02 to
-+0.05 on Taiwan Mandarin and by +0.03 to +0.08 on code-switching, against no repair with the same weights. The present
-version also looks for jumps within 20 ms and renders up to 6 times more. This moved the mean UTMOS by less than 0.01. No
-error rate changed significantly in either step.
++0.05 on Taiwan Mandarin and by +0.03 to +0.08 on code-switching, against no repair with the same weights. The second
+version (2026-12-24) also looked for jumps within 20 ms and rendered up to 6 times more. This moved the mean UTMOS by less than
+0.01. The present version (2026-12-25) also looks at a finer pitch track. With the same front end and the same 400 sentences it
+moved the mean UTMOS by −0.002 (−0.014 to +0.010) and +0.009 (−0.010 to +0.031). It changed the errors on Taiwan Mandarin from
+43 to 42, and on code-switching from 27 to 29 of 1,097 tokens (0.00 to +0.46 points). In one sentence the recognizer now hears
+"every" in place of "error".
 
 Every error rate also counts the recognizer's own mistakes. The most common errors in this run were homophones
 (她 / 他) and hyphenated English words such as Wi-Fi, which the recognizer writes differently from the reference.
@@ -67,7 +69,8 @@ Every error rate also counts the recognizer's own mistakes. The most common erro
 
 The front end reads words with the tones of `renderer-v5/word_tones.tsv` (about 2,600 words when this was measured). This set
 checks that the voice then says these tones. Each line has the word, the position of the character in the sentence, its tone in Taiwan and the tone the front
-end gave before. The same sentences and seeds, before and after, with the setup of the results above:
+end gave before. The same sentences and seeds, before and after, with the setup of the results above but without the finer pitch
+track, which came later the same day:
 
 | | Before | With the list | Difference, 95 % CI |
 |---|---:|---:|---:|
@@ -91,7 +94,8 @@ the first rule it is 0.6 %. The same tables are the source of the rule, so this 
 rule had no counterpart before: the training labels hold the dictionary tones. In the two release sets the rules change the tone of
 12 % of the syllables, in 294 of the 400 sentences.
 
-What is heard, with the setup and the classifier of the section above (82 % right on sentences it had not seen):
+What is heard, with the setup and the classifier of the section above (82 % right on sentences it had not seen). The finer pitch
+track does not flatten the tones: in 765 syllables with a fourth tone the voice falls by 3.98 semitones with it and by 3.97 without.
 
 | Heard with the intended tone | Syllables | Before | With the rules | Difference, 95 % CI |
 |---|---:|---:|---:|---:|
