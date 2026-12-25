@@ -20,9 +20,12 @@ class LossTerm:
 def masked_mse_term(prediction, target, mask):
     if prediction.shape != target.shape or mask.shape != prediction.shape[:2]:
         raise ValueError('prediction/target/frame mask contract mismatch')
+    # At least 32 bits: the count of 2,048 frames x 32 dimensions is above the largest float16 (65,504). It became infinite there,
+    # and the loss and its gradient became 0 without a warning.
+    dtype = torch.promote_types(prediction.dtype, torch.float32)
     # where instead of multiplication prevents invalid NaN padding contaminating loss.
-    delta = torch.where(mask[..., None], prediction - target, 0)
-    return LossTerm(delta.square().sum(), mask.sum().to(prediction) * prediction.shape[-1])
+    delta = torch.where(mask[..., None], prediction.to(dtype) - target.to(dtype), 0)
+    return LossTerm(delta.square().sum(), mask.sum().to(delta) * prediction.shape[-1])
 
 
 def masked_mse(prediction, target, mask):
