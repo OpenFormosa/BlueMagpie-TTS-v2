@@ -99,12 +99,12 @@ of audio on one CPU core, and a new rendering takes one more pass of the flow an
 | Renderings of a chunk | 1 | 2 to 4 | 5 to 7 | Mean |
 |---|---:|---:|---:|---:|
 | English (372 chunks) | 31 % | 62 % | 8 % | 2.4 |
-| Taiwan Mandarin (100 chunks) | 36 % | 58 % | 6 % | 2.0 |
+| Taiwan Mandarin (300 chunks) | 42 % | 54 % | 4 % | 1.9 |
 | Code-switching (100 chunks) | 41 % | 55 % | 4 % | 2.0 |
 
 With the 8-bit copy of the renderer on a CPU, 18 % of 133 English chunks were rendered 5 to 7 times. A short sentence of one
 chunk can therefore take several times as long as usual. `Engine(pitch_retries=3)` (command line `--pitch-retries 3`) renders a
-chunk at most 4 times. It would have left a break in 39 of the 572 chunks in the table, the default left one in 13.
+chunk at most 4 times. It would have left a break in 45 of the 772 chunks in the table, the default left one in 13.
 `pitch_retries=0` turns the check off, as before 2026-12-24. The self-anchoring pass is not checked, so a seed keeps its voice.
 
 `Engine(en_stress='timing')`, the default, gives the primary stress of English words to the timing model only. The
@@ -174,10 +174,10 @@ Measured with the release weights, `synth()`, default arguments (8 flow steps, `
 | one NVIDIA GPU | 2.5 s | 3.0 s | 7.1 s | about 5.3 GB of GPU memory |
 | CPU, 12 threads | 8.5 s | 24.7 s | 42.0 s | about 6 GB of RAM |
 
-All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With the repair of 2026-12-24,
-20 sentences on a busy Mac took 1.4 times as long (95 % interval 1.25 to 1.62). None of them needed more than 3 new renderings.
-Six sentences that did took 3.0 times as long (2.7 to 3.2). The finer pitch track of 2026-12-25 adds 17 to 21 % to the number of
-renderings.
+All times in this section were measured without the repair of pitch breaks (`pitch_retries=0`). With the default repair,
+20 sentences on a Mac took 1.6 times as long (95 % interval 1.41 to 1.84): 10 in Mandarin, 5 with English words and 5 in
+English. Six sentences that were picked because they are hard to repair took 2.9 times as long (2.0 to 3.7), one of them 4.1
+times.
 
 Loading the engine takes 10 s to 1 min (longer the first time, while the files are read from disk). Short sentences
 pay a fixed cost: with `no_reference='anchor'` the first chunk is rendered once to fix the voice. Pass `voice=` (a saved
