@@ -12,7 +12,7 @@ with 0 (digit sequence).
 Output per row: words = [{span, phones, token, n_candidates}], token = index (in the transcript-only prompt) of the token
 holding the word's last character -- the binding rule of training; prefix_token = the token leading silence is bound to.
 With `phones` in the input (MFA's choice, <silence> included) the row also gets `match` (same spoken phones)."""
-import json, os, sys
+import json, os, re, sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -28,6 +28,8 @@ CHAR_TONES = Path(__file__).resolve().parent / 'char_tones.tsv'      # character
 TONE_MARKS = {'˥': '1', '˧˥': '2', '˨˩˦': '3', '˥˩': '4', '˩': '5', '˧': '5', '˨': '5'}
 MARK_OF = {1: '˥', 2: '˧˥', 3: '˨˩˦', 4: '˥˩'}
 DIGITS = set('〇零一二三四五六七八九十')
+LIAO = re.compile('[\u4e00-\u9fff]不了|一了百了')                             # 了 as a word of its own that is not the particle: 吃不了, 一了百了
+LE = {'就是': 'tɕ ow˥˩ ʂ ʐ̩˥˩ l ə˩', '罷': 'p a˥˩ l ə˩'}                    # words with the particle 了 for which the dictionary has liǎo only
 ONE_STAYS_BEFORE = DIGITS | set('月號号樓楼壘垒軍军級级審审中哥姐姊')      # 一 counts or orders and keeps its first tone: 一二三, 一月, 一號, 一樓, 一軍 ...
 ONE_STAYS_AFTER = DIGITS | set('第初之期週周拜')                          # ... 第一, 十一, 之一, 星期一
 ONE_CHANGES_AFTER = set('同每這这那有某另任哪下上前後后')                  # 一 at the end of these words is still followed by a measure word: 同一(個), 每一(次)
@@ -50,17 +52,28 @@ class Frontend:
         self.stats = json.loads(STATS.read_text())['words'] if use_stats and STATS.exists() else {}
         self.word_tones = dict(line.split('\t') for line in WORD_TONES.read_text(encoding='utf-8').splitlines())
         self.char_tones = dict(line.split('\t') for line in CHAR_TONES.read_text(encoding='utf-8').splitlines())
+        # The tokenizer writes 了 as 瞭 if the text has a character that simplified Chinese writes differently, and as 了 if it has none (好了,
+        # 我知道了). The dictionary has the particle (l ə) under 瞭 only; under 了 it has nothing but liǎo.
+        self.f.dictionary['了'] = self.f.dictionary['瞭']
+        if '瞭' in self.stats:
+            self.stats['了'] = self.stats['瞭']
+        for w, p in LE.items():
+            for le in '了瞭':
+                self.f.dictionary[w + le] = [p.split(), *self.f.dictionary.get(w + le, [])]; self.stats[w + le] = {p: 1}
         self.prob = defaultdict(dict)
         for line in (MFA_ROOT / 'dictionary/mandarin_taiwan_mfa.dict').read_text().splitlines():
             p = line.split('\t'); self.prob[p[0]][p[-1]] = float(p[1])
 
-    def best(self, entry):
+    def best(self, entry, segment='', at=0):
+        """the candidate for a word that starts at the character segment[at]"""
         c = entry['candidates']
         if entry['kind'] == 'integer_reading_lattice':
             kinds = [x['kind'] for x in c]
             k = kinds.index('integer_cardinal') if 'integer_cardinal' in kinds else 0
             return c[k]['phones']
         w = entry['normalized_word']
+        if w in ('了', '瞭') and any(m.start() <= at < m.end() for m in LIAO.finditer(segment)):
+            return next(x['phones'] for x in c if tones(x['phones']) == '3')
         c = [x for x in c if tones(x['phones']) == self.word_tones.get(w)] or c
         seen = self.stats.get(w)
         if seen:                                                    # what MFA chose most often for this word in the training corpus
@@ -175,10 +188,10 @@ class Frontend:
         return 2 if after['tone'] == 4 or after['char'] in '個个' else 4 if after['tone'] in (1, 2, 3) else 1
 
     def spoken_tones(self, segment, words, aliases, phones):
-        """the phones of best() with the tones that are spoken in Taiwan, for one stretch of text.
+        """the phones of best(), or those that the aligner took, with the tones that are spoken in Taiwan, for one stretch of text.
         1. A word of word_tones.tsv has the tones listed there. In any other word, a character with a tone that it does not have in
            Taiwan (char_tones.tsv) gets its most frequent one.
-        2. Tone sandhi, which the training labels do not show (they hold the dictionary tones): 不 -> 2 before a fourth tone;
+        2. Tone sandhi, which the pronunciation dictionary does not show: 不 -> 2 before a fourth tone;
            一 -> 2 before a fourth tone and 4 before the others, unless it counts or orders; a third tone -> 2 before a third tone
            inside a word, and also before the next word if it is a word of its own. Punctuation between two words blocks this."""
         syl = self.syllables(segment, words, aliases, phones)
@@ -213,15 +226,17 @@ class Frontend:
                     out[s['word']][s['phone']] = p
         return out
 
-    def words(self, segment, offset):
+    def words(self, segment, offset, heard=None):
+        """heard = {(first, last + 1 character of a word in the whole text): phones}: the candidate that the aligner took, instead of best()"""
         try:
             words, aliases = self.f.prepare(segment)
         except Exception as exc:
             if getattr(exc, 'reason', '') == 'no_spoken_word_units':
                 return []
             raise
-        phones = self.spoken_tones(segment, words, aliases, [self.best(aliases[w['alias']]) for w in words])
-        return [dict(span=[offset + w['source_span'][0], offset + w['source_span'][1]], phones=phones[k],
+        span = lambda w: (offset + w['source_span'][0], offset + w['source_span'][1])
+        phones = self.spoken_tones(segment, words, aliases, [(heard or {}).get(span(w)) or self.best(aliases[w['alias']], segment, w['source_span'][0]) for w in words])
+        return [dict(span=list(span(w)), phones=phones[k],
                      n_candidates=len(aliases[w['alias']]['candidates']), word=aliases[w['alias']].get('normalized_word'),
                      candidates=[x['phones'] for x in aliases[w['alias']]['candidates']] if self.keep_candidates else None) for k, w in enumerate(words)]
 

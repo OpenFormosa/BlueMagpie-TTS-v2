@@ -5,7 +5,9 @@ Mandarin front end unchanged.  One word per Latin token, bound to the Barbet tok
 
   frontend_cs.py --serve           JSON lines {"text": ..., "overrides": [...]} -> {"words": [...], "prefix_token", "n_tokens", "lm_text"}
   CSFrontend()(text, align=True)   also returns, per word, the pronunciation candidates the aligner may choose from
-                                   (Mandarin: dictionary variants; English: the Mandarin proxy phones in two tone patterns)"""
+                                   (Mandarin: dictionary variants; English: the Mandarin proxy phones in two tone patterns)
+  CSFrontend()(text, heard={(a, b): phones})   training labels: the Mandarin word text[a:b] has the candidate that the aligner took, with
+                                   the tones that inference would write (Frontend.spoken_tones)"""
 import json, os, re, sys
 from pathlib import Path
 
@@ -36,12 +38,12 @@ class CSFrontend(Frontend):
         return dict(span=span, phones=['en_' + p for p in ph], n_candidates=1, word=word, lang='en', how=how,
                     candidates=[[m[p] for p in ph] for m in self.proxy])
 
-    def __call__(self, text, overrides=(), align=False):
+    def __call__(self, text, overrides=(), align=False, heard=None):
         f = self.f; self.keep_candidates = align; out = []; cursor = 0; lm = list(text)
         pieces = sorted([(a, b, 'o', s) for a, b, s in overrides] + [(m.start(), m.end(), 'e', None) for m in LATIN.finditer(text)
                                                                        if not any(a < m.end() and m.start() < b for a, b, _ in overrides)])
         for a, b, kind, syl in pieces:
-            out += self.words(text[cursor:a], cursor); cursor = b
+            out += self.words(text[cursor:a], cursor, heard); cursor = b
             if kind == 'e':
                 out.append(self.english(text[a:b], [a, b]))
             else:
@@ -51,7 +53,7 @@ class CSFrontend(Frontend):
                         h = self.homophone(self.pinyin_phones([s]))
                         if h:
                             lm[a + k] = h
-        out += self.words(text[cursor:], cursor)
+        out += self.words(text[cursor:], cursor, heard)
         if not out:
             raise ValueError('no_spoken_word_units')
         lm_text = ''.join(lm)
