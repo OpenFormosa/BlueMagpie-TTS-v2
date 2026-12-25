@@ -251,13 +251,13 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       <p class="hint" id="twtext" hidden></p>
       <p class="hint" id="late" hidden></p>
       <div class="chips">
-        <a id="download" class="act main" href="#" download="bluemagpie-tts-v2.wav" data-en="Download audio">下載聲音檔</a>
+        <a id="download" class="act main" href="#" download="bluemagpie-tts-v2.wav" data-en="Download audio">下載音檔</a>
         <button type="button" id="again"></button>
         <button type="button" id="keep" data-en="Same voice for the next sentence">下一句也用這個人的聲音</button>
       </div>
       <p class="hint"><span id="resinfo"></span> <span data-en="AI-generated, with a watermark. Please label it when you share it.">這段聲音由 AI 合成，帶有浮水印，分享時請標示。</span></p>
       <div id="savebox" hidden>
-        <button type="button" class="quiet" id="savevoice" style="padding:0" data-en="Save this voice for another day">存下這個人的聲音，改天再用</button>
+        <button type="button" class="quiet" id="savevoice" style="padding:0" data-en="Keep this voice for another day">保留這個人的聲音，改天再用</button>
         <p class="hint" id="voicenotice" hidden data-en="A voice file made from a person is personal data. Keep it as safe as the recording.">保存下來的真人聲音也是個人資料，請和錄音一樣保管。</p>
       </div>
       <button type="button" class="quiet" id="fix" style="padding:0" data-en="Read wrongly? Fix it">有字唸錯？改發音</button>
@@ -812,7 +812,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       $('keep').textContent = L('下一句也用這個人的聲音', 'Same voice for the next sentence');
       $('why').hidden = !note; $('why').textContent = note ? L(...note) : '';
       const m1 = note && note[2]; $('use').hidden = !m1; $('use').dataset.mark = m1 || ''; $('use').textContent = useName();
-      $('keep').hidden = !m.voice_data || lastRun.voice === 'saved'; $('savebox').hidden = !m.voice_data || lastRun.voice !== 'saved'; $('voicenotice').hidden = !fromPerson(lastRun);
+      $('keep').hidden = !m.voice_data || lastRun.voice === 'saved'; $('savebox').hidden = !m.voice_data; $('voicenotice').hidden = !fromPerson(lastRun);
       $('again').textContent = lastRun.voice === 'random' ? L('換一個聲音', 'Another voice') : L('不滿意？再唸一次', 'Not happy? Try again');
       show('result'); track('demo_result', {latency_seconds: m.seconds, audio_seconds: m.duration, first_audio: m.first_audio});
       if (navigator.vibrate) navigator.vibrate(15);
@@ -843,7 +843,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
   $('keep').onclick = () => {
     const person = fromPerson(lastRun), name = lastRun.voice === 'saved' ? state.saved.name : L(...NAMES[lastRun.voice]) + (lastRun.voice === 'random' ? ' ' + lastRun.seed : '');
     setSaved(submit.run.voice, name, true); state.saved.person = person; track('demo_keep_voice', {voice: lastRun.voice});
-    $('keep').textContent = L('✓ 下一句就用這個人的聲音', '✓ The next sentences use this voice'); $('savebox').hidden = false;      // the file comes second, so nobody takes it for the sound file
+    $('keep').textContent = L('✓ 下一句就用這個人的聲音', '✓ The next sentences use this voice');
   };
   $('savevoice').onclick = () => {
     const a = document.createElement('a'), u = URL.createObjectURL(npy(unb64(submit.run.voice))); a.href = u; a.download = 'bluemagpie-voice.npy'; document.body.appendChild(a); a.click(); a.remove();
