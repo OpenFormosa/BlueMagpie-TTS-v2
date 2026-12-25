@@ -274,8 +274,12 @@ def page() -> str:
         '<meta name="tts-api" content="">': '<script src="space.js"></script>',
         '你輸入的文字、錄音和合成的聲音只放在伺服器記憶體裡，不會存成檔案。錄音在合成完就丟掉。結果在記憶體多留 10 分鐘，讓你播放和下載，之後自動刪除。':
             '你輸入的文字、錄音和合成的聲音只用在這一次合成，這個程式不會把它們存成檔案。網頁與排隊由 Hugging Face 提供，適用他們的隱私權政策。',
+        "Your text, recording and the audio stay in the server's memory and are never written to a file. The recording is dropped as soon as the audio is made. The audio is kept in memory for 10 minutes so you can play and download it.":
+            'Your text, recording and the audio are used for this one request, and this program never writes them to a file. Hugging Face runs the page and the queue under its own privacy policy.',
         '線上試用的 GPU 由 <a href="https://zaoseq.com/" target="_blank" rel="noopener">造序科技</a> 免費提供。':
             '這裡的 GPU 由 Hugging Face ZeroGPU 提供，每個人每天有免費額度，沒有登入 Hugging Face 時只能試幾次。用完時可以改用 <a href="https://tts.openformosa.com/" target="_blank" rel="noopener">tts.openformosa.com</a>。',
+        'The GPU for this demo is provided free of charge by &lt;a href=&quot;https://zaoseq.com/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;ZaoSeq&lt;/a&gt;.':
+            'The GPU here is Hugging Face ZeroGPU: everyone gets some free time each day, and only a few runs without a Hugging Face login. After that, use &lt;a href=&quot;https://tts.openformosa.com/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;tts.openformosa.com&lt;/a&gt;.',
     }.items():
         if html.count(a) != 1:
             raise RuntimeError(f'the page no longer has {a[:40]!r} once')

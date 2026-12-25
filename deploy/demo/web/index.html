@@ -17,377 +17,459 @@
 <meta name="theme-color" content="#f2eadc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11100e" media="(prefers-color-scheme: dark)">
 <style>
-:root{color-scheme:light dark;--paper:#f2eadc;--card:#fff9ed;--ink:#17120d;--prose:#42382f;--muted:#64584c;--line:#d9ccbb;--red:#c64332;--red-ink:#fff;--ok:#0b6b50;--mark:#f6d9d2;
-  --r:16px;--shadow:0 1px 0 rgba(23,18,13,.06),0 8px 24px rgba(23,18,13,.06)}
-@media (prefers-color-scheme:dark){:root{--paper:#11100e;--card:#1a1714;--ink:#f6efe3;--prose:#e5d8ca;--muted:#beb2a4;--line:#3a332c;--red:#ff8f79;--red-ink:#17120d;--ok:#66d3ac;--mark:#3d221d;--shadow:none}}
+:root{color-scheme:light dark;--paper:#f2eadc;--card:#fff9ed;--ink:#17120d;--prose:#42382f;--muted:#64584c;--line:#d9ccbb;--edge:#8f8171;--red:#b93a2a;--red-ink:#fff;--mark:#f6d9d2;
+  --shadow:0 1px 0 rgba(23,18,13,.06),0 8px 24px rgba(23,18,13,.06)}
+@media (prefers-color-scheme:dark){:root{--paper:#11100e;--card:#1a1714;--ink:#f6efe3;--prose:#e5d8ca;--muted:#beb2a4;--line:#3a332c;--edge:#857a6e;--red:#ff8f79;--red-ink:#17120d;--mark:#3d221d;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
-main{max-width:600px;margin:0 auto;padding:16px 16px calc(112px + env(safe-area-inset-bottom))}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 12px}
-h1{font-size:20px;line-height:1.3;margin:0}
-h1 small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
-.pill{flex:none;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.pill b{color:var(--ink);font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0;box-shadow:var(--shadow)}
-.label{font-size:13px;color:var(--muted);margin:0 0 8px}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-.seg button,.voices button{min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--prose);font:inherit;font-size:15px;line-height:1.3;cursor:pointer;padding:6px 8px}
-.voices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.voices button{min-height:56px}
-.voices button small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
-.voices button.wide{grid-column:1/-1}
-.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -4px 10px;padding:0 4px;border-bottom:1px solid var(--line)}
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:none;border:0;background:none;color:var(--muted);font:inherit;font-size:15px;min-height:44px;padding:0 10px;cursor:pointer;border-bottom:2px solid transparent}
-.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--red)}
-.why{font-size:14px;color:var(--prose);background:var(--mark);border-radius:10px;padding:8px 10px;margin:10px 0 0}
-.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.marks button{border:1px dashed var(--line);background:none;color:var(--prose);border-radius:10px;padding:5px 10px;min-height:36px;font:inherit;font-size:14px;cursor:pointer}
-.panel{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
-.script{font-size:15px;color:var(--ink);background:var(--paper);border-radius:10px;padding:8px 10px;margin:0 0 10px}
-.script small{display:block;font-size:12px;color:var(--muted)}
-.btns{display:flex;gap:8px;flex-wrap:wrap}
-.btns button{flex:1 1 140px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
-.btns button.rec{border-color:var(--red);color:var(--red);font-weight:600}
-.btns button.rec.on{background:var(--red);color:var(--red-ink)}
+main{max-width:680px;margin:0 auto;padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+header{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+h1{flex:1;font-size:19px;line-height:1.3;margin:0}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+.pill{flex:none;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 16px;box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.label{font-size:14px;color:var(--muted);margin:0}
+.quiet{border:0;background:none;color:var(--prose);font-size:14px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 6px}
+/* buttons that choose something: language, voice, panels, examples */
+.pick{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--prose);font-size:15px;line-height:1.3;padding:6px 10px}
+.pick[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.voices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.voices .pick{padding:6px 4px}
+.voices [data-v=saved]{grid-column:1/-1}
+textarea,input[type=text],input[type=number],select{width:100%;min-height:46px;padding:9px 12px;border-radius:12px;border:1px solid var(--edge);background:var(--paper);color:var(--ink);font-size:16px}
+textarea{display:block;height:116px;resize:vertical;line-height:1.65;font-size:18px;margin-top:10px}
+.over{color:var(--red);font-weight:600}
+.hint{font-size:14px;color:var(--muted);margin:8px 0 0}
+.err{color:var(--red);font-size:15px;margin:8px 0 0}
+.err:empty{display:none}
+.err small{display:block;font-size:13px;color:var(--muted);word-break:break-word}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;scroll-margin:12px 0 88px}
+.field{margin-top:14px}
+.field:first-child{margin-top:0}
+.field label,.field .label{display:block;font-size:15px;color:var(--prose);margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button,.act{min-height:44px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;padding:6px 14px;font-size:15px;display:inline-flex;align-items:center;text-decoration:none}
+.act.main{background:var(--red);color:var(--red-ink);border-color:var(--red);font-weight:600}
+.tune{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink);font-size:15px;font-weight:600;text-align:left}
+.tune small{flex:1;font-size:13px;font-weight:400;line-height:1.35;color:var(--muted)}
+.tune::after{content:'';flex:none;width:8px;height:8px;margin:-4px 4px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.tune[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-8px}
+.tools{grid-auto-flow:dense;margin-top:8px}
+.tools button[aria-expanded=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset;background:var(--card)}
+.tools .box{grid-column:1/-1;margin:0}
+#scope{margin-bottom:12px}
+.unit{display:flex;align-items:center;gap:8px}
+.unit>*{flex:1;min-width:0}.unit>span,.unit>button{flex:none}.unit>#markslot{flex:1}
+input[type=range]{width:100%;accent-color:var(--red);min-height:44px;margin:0}
+.check{min-height:44px;display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5;margin-top:10px;padding:8px 0;cursor:pointer}
+.check input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--red)}
+.say{background:var(--paper);border-radius:10px;padding:8px 10px;margin:0 0 10px}
+.say small{display:block;font-size:13px;color:var(--muted)}
+.rec.on{background:var(--red)!important;color:var(--red-ink)!important}
 .meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:10px}
 .meter i{display:block;height:100%;width:0;background:var(--red)}
-.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink);margin-top:12px;cursor:pointer}
-.check input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--red)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-select{width:100%;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:16px}
-.seg button[aria-pressed=true],.voices button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
-textarea,input[type=text],input[type=number]{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:17px}
-textarea{min-height:120px;resize:vertical;line-height:1.7}
-input[type=text],input[type=number]{min-height:48px;font-size:16px}
-.meta{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin:6px 2px 0}
-.meta .over{color:var(--red);font-weight:600}
-.linkbtn{border:0;background:none;color:var(--prose);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:4px}
-.hint{font-size:13px;color:var(--muted);margin:8px 2px 0}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.chips button{border:1px solid var(--line);background:var(--paper);color:var(--prose);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-summary{cursor:pointer;font-size:14px;color:var(--prose);min-height:32px;display:flex;align-items:center;gap:6px;list-style:none}
-summary::-webkit-details-marker{display:none}
-summary::before{content:'＋';color:var(--muted)}
-details[open]>summary::before{content:'－'}
-details table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
-details td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
-details code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--paper);border-radius:4px;padding:1px 4px;word-break:break-all}
-.row{display:flex;align-items:center;gap:12px}
-.field{margin-top:10px}
-.field label{display:block;font-size:14px;color:var(--prose);margin-bottom:4px}
-input[type=range]{width:100%;accent-color:var(--red);min-height:32px}
-.seedrow{display:flex;gap:8px}
-.seedrow input{flex:1}
-.seedrow button{flex:none;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
-.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--paper) 70%,transparent)}
-.bar .inner{max-width:600px;margin:0 auto}
-.go{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--ink);color:var(--paper);font:inherit;font-size:17px;font-weight:600;cursor:pointer}
-.go:disabled{opacity:.35;cursor:default}
-.status{display:none}
-.status.show{display:block}
-.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--red);animation:spin .9s linear infinite;flex:none}
+audio{display:block;width:100%;height:48px;margin:6px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--paper);border-radius:4px;padding:1px 4px;word-break:break-all}
+.changed{font-size:14px;color:var(--prose);background:var(--mark);border-radius:10px;padding:0 4px 0 10px;margin-top:8px}
+/* the button stays at the bottom of the screen until the page is scrolled past it */
+.dock{position:sticky;bottom:0;z-index:2;margin:6px -14px 0;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-radius:0 0 16px 16px}
+.go{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--red);color:var(--red-ink);font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+.go:disabled{background:var(--line);color:var(--ink);cursor:default}
+.go.need{background:var(--ink);color:var(--paper)}
+.go i{width:20px;height:20px;border-radius:50%;border:3px solid var(--edge);border-top-color:var(--red);animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spin{animation:none}}
-.big{font-size:18px;font-weight:600}
-.result{display:none}
-.result.show{display:block}
-audio{width:100%;margin:4px 0 8px}
-.tw{font-size:15px;color:var(--prose);margin:0 0 8px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.actions button,.actions a{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
-.actions .main{background:var(--red);color:var(--red-ink);border-color:var(--red)}
-.notice{font-size:13px;color:var(--prose);background:var(--paper);border-radius:10px;padding:8px 10px;margin:12px 0 0}
-.err{color:var(--red);font-size:15px;margin:8px 0 0;min-height:0}
-.err small{display:block;font-size:12px;color:var(--muted);word-break:break-word}
+.status{display:flex;align-items:center;justify-content:center;gap:4px 8px;flex-wrap:wrap;font-size:14px;color:var(--prose);min-height:0}
+#result{display:none;border-top:1px solid var(--line);margin-top:6px;padding-top:10px;scroll-margin:12px 0 90px}
+#result.show{display:block}
+#result.old{opacity:.45}
+.why{font-size:15px;margin:0 0 4px}
 #ts{display:flex;justify-content:center;margin-top:8px}
-#tshint{text-align:center;margin:8px 0 0}
-footer{font-size:13px;color:var(--muted);margin-top:20px;line-height:1.7}
-footer a{color:var(--prose)}
+h2{font-size:17px;margin:0}
+h3{font-size:15px;margin:16px 0 0}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.ex>button{min-height:64px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:8px 10px;font-size:15px;font-weight:600;line-height:1.35}
+.ex small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+footer{font-size:14px;color:var(--muted);line-height:1.7}
+footer p{margin:0 0 6px}
+footer a{color:var(--prose);display:inline-block;padding:4px 0}
+summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.flash{animation:flash 1.2s}
+@keyframes flash{30%{box-shadow:0 0 0 4px var(--mark);border-color:var(--red)}}
 [hidden]{display:none!important}
-:focus-visible{outline:2px solid var(--red);outline-offset:2px}
-@media (min-width:1000px){main{max-width:1080px}.bar .inner{max-width:560px}
-  .cols{display:grid;grid-template:"text voice" auto "more voice" 1fr / 1fr 1fr;gap:0 16px;align-items:start}
-  #textcard{grid-area:text}#voicecard{grid-area:voice}#morecard{grid-area:more}}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (min-width:600px){main{padding-top:28px}h1{font-size:22px}.card{padding:20px}.dock{margin:6px -20px 0;padding-left:20px;padding-right:20px}.ex{grid-template-columns:repeat(3,1fr)}.tools{grid-template-columns:repeat(4,1fr)}}
+@media (prefers-reduced-motion:reduce){.go i,.flash{animation:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>BlueMagpie-TTS V2 線上試用<small>輸入文字，聽它用臺灣的口音唸出來</small></h1>
-    <span class="pill" id="pill">連線中⋯</span>
+    <h1>BlueMagpie-TTS V2<small data-en="Type something and hear it in a Taiwanese voice">輸入文字，聽它用臺灣口音唸出來</small></h1>
+    <span class="pill" id="pill" role="status" hidden></span>
+    <button type="button" class="quiet" id="uilang" lang="en">English</button>
   </header>
 
-  <section class="card" aria-labelledby="s0">
-    <p class="label" id="s0">它會做什麼？選一個功能，再按最下面的按鈕聽聽看</p>
-    <div class="tabs" id="tabs" role="tablist" aria-label="功能分類"></div>
-    <div class="chips" id="features" role="tabpanel"></div>
-    <p class="why" id="why" hidden aria-live="polite"></p>
-  </section>
-
-  <div class="cols">
-  <section class="card" id="textcard" aria-labelledby="s1">
-    <p class="label" id="s1">1. 想說的話</p>
-    <div class="seg" id="lang" role="group" aria-label="語言">
-      <button type="button" data-v="zh" aria-pressed="true">國語・中英夾雜</button>
-      <button type="button" data-v="nan" aria-pressed="false">臺語</button>
+  <section class="card">
+    <div class="two" id="lang" role="group" aria-label="要唸的語言" data-en-al="Language to speak">
+      <button type="button" class="pick" data-v="zh" aria-pressed="true" data-en="Mandarin + English">國語、英文</button>
+      <button type="button" class="pick" data-v="nan" aria-pressed="false" data-en="Taiwanese (Tâi-gí)">臺語</button>
     </div>
-    <label class="sr" for="text">要合成的文字</label>
-    <textarea id="text" maxlength="600" placeholder="例如：出門的時候記得順便把垃圾拿去丟。" enterkeyhint="done"></textarea>
-    <div class="meta"><span id="count">0 / 200</span><button type="button" class="linkbtn" id="clear">清除</button></div>
-    <p class="hint" id="langhint">國語句子裡可以直接夾英文。</p>
+    <label class="sr" for="text" data-en="Text to read aloud">要唸的文字</label>
+    <textarea id="text" maxlength="600" enterkeyhint="done"></textarea>
+    <div class="row">
+      <span class="label" id="count"></span>
+      <span><button type="button" class="quiet" id="toex" data-en="Examples">看例子</button><button type="button" class="quiet" id="mine" hidden data-en="Bring my text back">放回我剛才的文字</button><button type="button" class="quiet" id="clear" data-en="Clear">清除</button></span>
+    </div>
+    <p class="hint" id="textnote" role="status" hidden></p>
     <div class="field" id="placebox" hidden>
-      <label for="place">哪裡的腔調</label>
-      <select id="place"><option value="">不指定</option></select>
-      <p class="hint">只換讀音，例如臺北和宜蘭的「買」「雞」念法不同。語調由模型決定，不一定都唸得出來。</p>
-    </div>
-    <p class="hint">加上標記：先選取幾個字，再按下面的按鈕。</p>
-    <div class="marks" id="marks">
-      <button type="button" data-m="pause">停頓</button>
-      <button type="button" data-m="span">指定秒數</button>
-      <button type="button" data-m="speed">快慢</button>
-      <button type="button" data-m="stress">重音</button>
-      <button type="button" data-m="read">讀音</button>
-      <button type="button" data-m="tailo">臺語讀音</button>
-      <button type="button" data-m="cue">開始時間</button>
-    </div>
-    <p class="err" id="markerr" role="alert"></p>
-    <details>
-      <summary>標記怎麼寫</summary>
-      <table>
-        <tr><td>指定讀音</td><td><code>[垃圾]{la1 ji1}</code>、<code>[行]{ㄏㄤˊ}</code></td></tr>
-        <tr><td>指定臺語讀音</td><td><code>[好食]{台:hó-tsia̍h}</code></td></tr>
-        <tr><td>停頓</td><td><code>我想一想，{1.0s}好吧。</code>（最多 10 秒）</td></tr>
-        <tr><td>片段剛好幾秒</td><td><code>[就這樣決定了]{2.5s}</code></td></tr>
-        <tr><td>片段慢一點、快一點</td><td><code>[慢慢說]{x1.5}</code>、<code>[快快說]{x0.7}</code></td></tr>
-        <tr><td>重音（兩種強度）</td><td><code>[我]{重}</code>、<code>[我]{重重}</code></td></tr>
-        <tr><td>從第幾秒開始說</td><td><code>{@3.2s}大家好。</code></td></tr>
-        <tr><td>字幕：幾秒到幾秒</td><td><code>{@3.2-5.0s}大家好。</code></td></tr>
-      </table>
-      <p class="hint">幾種標記可以寫在一起，例如 <code>[行]{hang2 重}</code>。標記不算在字數裡。</p>
-    </details>
-    <details>
-      <summary>把字幕（SRT）轉成時間標記</summary>
-      <div class="field"><label for="srt">貼上 SRT 的內容</label>
-      <textarea id="srt" rows="5" placeholder="1&#10;00:00:00,000 --> 00:00:02,500&#10;大家好，歡迎回來。"></textarea></div>
-      <div class="actions"><button type="button" id="srtgo">轉換並放進上面的文字框</button></div>
-      <p class="hint" id="srtmsg">每一句會在字幕的時間開始，並在時間內唸完。試用頁最長 60 秒。</p>
-    </details>
-  </section>
-
-  <section class="card" id="voicecard" aria-labelledby="s2">
-    <p class="label" id="s2">2. 用誰的聲音</p>
-    <div class="voices" id="voice" role="group" aria-label="聲音">
-      <button type="button" data-v="bright" aria-pressed="true">明亮播報<small>咬字清楚、播報式語調</small></button>
-      <button type="button" data-v="lively" aria-pressed="false">活潑輕快<small>語速偏快、帶點笑意</small></button>
-      <button type="button" data-v="calm" aria-pressed="false">嚴肅低沉<small>語速緩慢</small></button>
-      <button type="button" data-v="random" aria-pressed="false">隨機聲音<small>換種子就換一個聲音</small></button>
-      <button type="button" data-v="custom" aria-pressed="false">自己描述<small>用一句話寫出想要的聲音</small></button>
-      <button type="button" data-v="clone" aria-pressed="false">複製聲音<small>錄幾秒，或上傳錄音檔</small></button>
-      <button type="button" data-v="saved" aria-pressed="false" class="wide" hidden>沿用的聲音<small id="savedname"></small></button>
+      <label for="place" data-en="Regional accent (changes the readings only)">哪裡的腔調（只換讀音）</label>
+      <select id="place"><option value="" data-en="Not specified">不指定</option></select>
+      <p class="hint" data-en="Taiwanese characters work best. Mandarin is translated word by word first.">輸入臺語漢字最準。輸入國語也可以，會先轉成臺語再唸。</p>
     </div>
 
-    <div class="panel" id="clonebox" hidden>
-      <p class="script"><small>可以照著唸這段（大約 6 秒）</small>今天天氣不錯，我打算下午去河邊走一走，晚上再約朋友一起吃飯。</p>
-      <div class="btns">
-        <button type="button" class="rec" id="recbtn">● 開始錄音</button>
-        <button type="button" id="upbtn">上傳錄音檔</button>
+    <p class="label" id="voicelabel" style="margin:4px 0 6px" data-en="Voice">用誰的聲音</p>
+    <div class="voices" id="voice" role="group" aria-labelledby="voicelabel">
+      <button type="button" class="pick" data-v="saved" aria-pressed="false" hidden><span data-en="Kept voice">保留的聲音</span>：<span id="savedname"></span></button>
+      <button type="button" class="pick" data-v="bright" aria-pressed="true" data-en="Bright newsreader">明亮播報</button>
+      <button type="button" class="pick" data-v="lively" aria-pressed="false" data-en="Lively and quick">活潑輕快</button>
+      <button type="button" class="pick" data-v="calm" aria-pressed="false" data-en="Serious and low">嚴肅低沉</button>
+      <button type="button" class="pick" data-v="clone" aria-pressed="false" data-en="Clone my voice">複製我的聲音</button>
+      <button type="button" class="pick" data-v="custom" aria-pressed="false" data-en="Describe a voice">形容想要的聲音</button>
+      <button type="button" class="pick" data-v="random" aria-pressed="false" data-en="Random voice">隨機挑一個</button>
+    </div>
+
+    <div class="box" id="clonebox" hidden>
+      <p class="say"><small data-en="Record a few seconds. You can read this aloud:">錄幾秒就好，可以照著唸這段</small>今天天氣不錯，我打算下午去河邊走一走，晚上再約朋友一起吃飯。</p>
+      <div class="two">
+        <button type="button" class="pick rec" id="recbtn">● 開始錄音</button>
+        <button type="button" class="pick" id="upbtn" data-en="Upload a recording">上傳錄音檔</button>
         <input type="file" id="file" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.webm,.flac" hidden>
       </div>
       <div class="meter" id="meter" hidden aria-hidden="true"><i></i></div>
-      <p class="hint" id="rectime" aria-live="off">3 到 10 秒最剛好。只要一個人的聲音，環境安靜，沒有配樂。</p>
+      <p class="hint" id="rectime"></p>
       <div id="clip" hidden>
         <audio id="clipplayer" controls preload="metadata"></audio>
-        <button type="button" class="linkbtn" id="clipclear">刪掉這段錄音</button>
+        <button type="button" class="quiet" id="clipclear" data-en="Delete this recording">刪掉這段錄音</button>
       </div>
       <p class="err" id="recerr" role="alert"></p>
-      <p class="hint">錄音只用來算出聲紋和語速，合成完就丟掉，不會存檔，也不會拿去訓練。它學的是音色，口音仍然是臺灣口音。</p>
+      <button type="button" class="quiet" id="npybtn" style="padding:0" data-en="Load a speaker saved earlier">載入之前保存的人聲</button><input type="file" id="npyfile" accept=".npy" hidden>
+      <p class="err" id="npymsg" role="alert"></p>
+      <p class="hint" data-en="The recording is only used to compute the voice, then dropped. It is not stored and not used for training. The accent stays Taiwanese.">錄音只用來算出聲音的特徵，合成完就丟掉，不會存檔，也不會拿去訓練。它學的是音色，口音仍然是臺灣口音。</p>
     </div>
-    <label class="check" id="consentbox" hidden><input type="checkbox" id="consent"><span>這是我自己的聲音，或我已經取得聲音本人的明確同意。我不會用它冒充別人。</span></label>
+    <label class="check" id="consentbox" hidden><input type="checkbox" id="consent"><span data-en="This is my own voice, or the speaker has clearly agreed. I will not use it to impersonate anyone.">這是我自己的聲音，或我已經取得聲音本人的明確同意。我不會用它冒充別人。</span></label>
+    <div class="box" id="describe" hidden></div>
 
-    <div class="field" id="descbox">
-      <label for="desc" id="desclabel">換一種語氣（選填）</label>
-      <input type="text" id="desc" maxlength="80" placeholder="例如：音高偏低、語速緩慢、很平靜" enterkeyhint="done">
-      <div class="chips" id="descchips">
-        <button type="button">聲音溫和、說故事的語氣</button>
-        <button type="button">音高偏高、語速偏快、很開心</button>
-        <button type="button">音高偏低、語速緩慢、很平靜</button>
+    <button type="button" class="tune" id="toolbtn" aria-expanded="false" aria-controls="tools" data-en="Fine-tune&lt;small&gt;Speed, tone, seconds, pronunciation, pauses, subtitles, advanced&lt;/small&gt;">調整唸法<small>語速、語氣、秒數、發音、停頓、重音、字幕、進階參數</small></button>
+    <div class="ex tools" id="tools" role="group" aria-label="調整唸法" data-en-al="Fine-tune" hidden>
+      <button type="button" data-t="rate" aria-expanded="false" aria-controls="tool" data-en="Speed&lt;small&gt;Faster or slower, all or a few words&lt;/small&gt;">語速<small>講快一點、慢一點，整段或幾個字</small></button>
+      <button type="button" data-t="tone" aria-expanded="false" aria-controls="tool" data-en="Tone&lt;small&gt;Happy, calm, in your words&lt;/small&gt;">說話語氣<small>開心、平靜，用文字寫</small></button>
+      <button type="button" data-t="length" aria-expanded="false" aria-controls="tool" data-en="Length&lt;small&gt;Exact seconds, for video&lt;/small&gt;">總共幾秒<small>整段剛好幾秒，配合影片</small></button>
+      <button type="button" data-t="read" data-m="read" aria-expanded="false" aria-controls="tool" data-en="Fix a word&lt;small&gt;With Zhuyin or pinyin&lt;/small&gt;">改正發音<small>字唸錯了，用注音或拼音改</small></button>
+      <button type="button" data-t="pause" data-m="pause" aria-expanded="false" aria-controls="tool" data-en="Pause&lt;small&gt;Where, and for how long&lt;/small&gt;">停頓一下<small>在哪裡停、停幾秒</small></button>
+      <button type="button" data-t="stress" data-m="stress" aria-expanded="false" aria-controls="tool" data-en="Emphasis&lt;small&gt;Say one word stronger&lt;/small&gt;">強調重音<small>選一個字，唸重一點</small></button>
+      <button type="button" id="srtbtn" data-en="Subtitles&lt;small&gt;Turn an SRT file into speech&lt;/small&gt;">匯入字幕<small>把 SRT 檔變成語音</small></button>
+      <button type="button" data-t="more" aria-expanded="false" aria-controls="tool" data-en="Advanced&lt;small&gt;Streaming, seed, steps&lt;/small&gt;">進階參數<small>串流（邊合成邊播）、seed、步數</small></button>
+      <div class="box" id="tool" hidden>
+      <div class="two" id="scope" role="group" aria-label="改哪裡" data-en-al="What to change" hidden></div>
+      <div id="t-rate" hidden>
+        <label for="rate"><span data-en="Speed">整段的語速</span>：<output id="rateout"></output></label>
+        <input type="range" id="rate" min="0.75" max="1.6" step="0.05" value="1">
       </div>
-      <p class="hint" id="deschint"></p>
+      <div id="t-tone" hidden>
+        <div class="field" id="descbox">
+          <label for="desc" id="desclabel"></label>
+          <input type="text" id="desc" maxlength="80" enterkeyhint="done">
+          <div class="chips" id="descchips"></div>
+        </div>
+      </div>
+      <div id="t-length" hidden>
+        <label for="duration" data-en="Exact total length">整段剛好幾秒</label>
+        <div class="unit"><input type="number" id="duration" min="0.5" max="60" step="0.1" placeholder="不指定" data-en-ph="Not specified" inputmode="decimal"><span data-en="s">秒</span></div>
+        <select id="fit" aria-label="時間有剩時" data-en-al="When time is left over" hidden style="margin-top:8px"><option value="auto" data-en="Time left over: automatic">時間有剩：自動處理</option><option value="fill" data-en="Time left over: slow down to fill it">時間有剩：放慢到填滿</option><option value="max" data-en="Time left over: keep the speed, end with silence">時間有剩：照原速，後面留白</option></select>
+      </div>
+      <div id="t-mark" hidden>
+        <form id="markedit" hidden>
+          <label for="markval" id="marklabel"></label>
+          <div class="unit" style="margin-top:6px"><span id="markslot"></span><button class="act main" data-en="Apply">加上</button></div>
+          <p class="hint" id="markhint"></p>
+        </form>
+        <p class="err" id="markerr" role="alert"></p>
+        <details>
+          <summary data-en="How to write the marks yourself">自己寫標記的方法</summary>
+          <table>
+            <tr><td data-en="Reading">讀音</td><td><code>[垃圾]{la1 ji1}</code>、<code>[行]{ㄏㄤˊ}</code></td></tr>
+            <tr><td data-en="Taiwanese reading">臺語讀音</td><td><code>[好食]{台:hó-tsia̍h}</code></td></tr>
+            <tr><td data-en="Pause">停頓</td><td><code>我想一想，{1.0s}好吧。</code></td></tr>
+            <tr><td data-en="Exact seconds">剛好幾秒</td><td><code>[就這樣決定了]{2.5s}</code></td></tr>
+            <tr><td data-en="Slower, faster">放慢、加快</td><td><code>[慢慢說]{x1.5}</code>、<code>[快快說]{x0.7}</code></td></tr>
+            <tr><td data-en="Emphasis">重音</td><td><code>[我]{重}</code>、<code>[我]{重重}</code></td></tr>
+            <tr><td data-en="Start time">開始時間</td><td><code>{@3.2s}大家好。</code></td></tr>
+            <tr><td data-en="Subtitle time">字幕時間</td><td><code>{@3.2-5.0s}大家好。</code></td></tr>
+          </table>
+          <p class="hint" data-en="Marks can be combined, as in [行]{hang2 重}. They do not count towards the length.">幾種標記可以寫在一起，例如 [行]{hang2 重}。標記不算在字數裡。</p>
+        </details>
+      </div>
+      <div id="t-more" hidden>
+        <label class="check" id="streambox"><input type="checkbox" id="stream"><span data-en="Play while it is being made (starts sooner for long texts)">邊合成邊播放，不用等整段做完</span></label>
+        <label class="check"><input type="checkbox" id="punct"><span data-en="Pause only at punctuation">只在標點符號的地方停頓</span></label>
+        <label class="check"><input type="checkbox" id="repair" checked><span data-en="Find and redo cracks in the voice">自動檢查並重做破音的地方</span></label>
+        <div class="field"><label for="tau"><span data-en="Pace">步調</span>：<output id="tauout"></output></label><input type="range" id="tau" min="-2" max="2" step="0.5" value="0"></div>
+        <div class="field"><label for="pi"><span data-en="Amount of pauses">停頓的多寡</span>：<output id="piout"></output></label><input type="range" id="pi" min="-2" max="2" step="0.5" value="0"></div>
+        <div class="field"><label for="seed" data-en="Seed: the same text, voice and seed give the same result">種子 seed（文字、聲音、種子都一樣，結果就一樣）</label>
+          <div class="unit"><input type="number" id="seed" min="0" max="2147483647" step="1" value="0" inputmode="numeric"><button type="button" class="act" id="dice" data-en="Random seed">換一個種子</button></div></div>
+        <div class="two field">
+          <div><label for="steps" data-en="Steps">合成步數</label><select id="steps"><option value="" data-en="Default">預設</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></div>
+          <div><label for="cfg" data-en="Guidance (cfg)">引導強度（cfg）</label><select id="cfg"><option value="" data-en="Default (2.5)">預設（2.5）</option><option>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></div>
+        </div>
+        <p class="hint" data-en="Fewer steps are faster, more are finer. Strong guidance follows the text and description closely but can sound stiff.">步數少比較快，步數多比較細。引導越強，越照著文字和描述走，但聲音可能變硬。</p>
+      </div>
     </div>
-    <p class="hint">前五種聲音都是由模型產生的，不是任何真人的聲音。</p>
-    <details>
-      <summary>載入之前下載的聲音檔</summary>
-      <div class="actions"><button type="button" id="npybtn">選擇 .npy 聲音檔</button><input type="file" id="npyfile" accept=".npy" hidden></div>
-      <p class="hint" id="npymsg">合成之後可以下載「聲音檔」。它是 192 個數字，代表音色，下次載入就能用同一個聲音。</p>
-    </details>
+    </div>
+    <input type="file" id="srtfile" accept=".srt,.vtt,text/plain" hidden>
+
+    <div id="longbox" hidden></div>
+    <div class="row changed" id="changed" hidden><span id="changes"></span><button type="button" class="quiet" id="reset" data-en="Undo all">全部還原</button></div>
+
+    <div class="dock">
+      <button class="go" id="go" type="button"></button>
+      <div class="status" id="status" role="status" hidden><b id="stbig"></b><span id="stsmall"></span><button type="button" class="quiet" id="cancel" hidden data-en="Cancel">取消排隊</button><button type="button" class="quiet" id="mute" hidden data-en="Stop playing">停止播放</button></div>
+    </div>
+    <div id="tsbox"><p class="hint" id="tshint" hidden style="text-align:center" data-en="Please complete this check first.">請先完成這個驗證，確認你不是機器人。</p><div id="ts"></div></div>
+    <p class="err" id="err" role="alert"></p>
+
+    <section id="result" aria-label="合成結果" data-en-al="Result">
+      <p class="why" id="why" hidden></p>
+      <div class="row" style="justify-content:flex-start;gap:0 18px"><button type="button" class="quiet" id="mine2" style="padding:0" hidden data-en="Bring my text back">放回我剛才的文字</button><button type="button" class="quiet" id="use" style="padding:0" hidden></button></div>
+      <audio id="player" controls preload="auto"></audio>
+      <p class="hint" id="twtext" hidden></p>
+      <p class="hint" id="late" hidden></p>
+      <div class="chips">
+        <a id="download" class="act main" href="#" download="bluemagpie-tts-v2.wav" data-en="Download audio">下載聲音檔</a>
+        <button type="button" id="again"></button>
+        <button type="button" id="keep" data-en="Same voice for the next sentence">下一句也用這個人的聲音</button>
+      </div>
+      <p class="hint"><span id="resinfo"></span> <span data-en="AI-generated, with a watermark. Please label it when you share it.">這段聲音由 AI 合成，帶有浮水印，分享時請標示。</span></p>
+      <div id="savebox" hidden>
+        <button type="button" class="quiet" id="savevoice" style="padding:0" data-en="Save this voice for another day">存下這個人的聲音，改天再用</button>
+        <p class="hint" id="voicenotice" hidden data-en="A voice file made from a person is personal data. Keep it as safe as the recording.">保存下來的真人聲音也是個人資料，請和錄音一樣保管。</p>
+      </div>
+      <button type="button" class="quiet" id="fix" style="padding:0" data-en="Read wrongly? Fix it">有字唸錯？改發音</button>
+    </section>
   </section>
 
-  <section class="card" id="morecard" aria-labelledby="s3">
-    <p class="label" id="s3">3. 其他設定（可以不改）</p>
-    <label class="check" style="margin-top:0"><input type="checkbox" id="stream"><span>邊合成邊播放<br><small class="label">不用等整段做完，第一小段好了就開始播。</small></span></label>
-    <div class="field">
-      <label for="rate">語速：<output id="rateout">1.00</output> 倍</label>
-      <input type="range" id="rate" min="0.75" max="1.6" step="0.05" value="1">
-    </div>
-    <div class="field">
-      <label for="seed">種子</label>
-      <div class="seedrow"><input type="number" id="seed" min="0" max="2147483647" step="1" value="0" inputmode="numeric"><button type="button" id="dice">換一個</button></div>
-      <p class="hint">同樣的文字、聲音和種子，結果會一樣。換種子，念法會有一點不同。</p>
-    </div>
-    <details id="more">
-      <summary>整段長度與進階設定</summary>
-      <div class="two">
-        <div class="field"><label for="duration">整段剛好幾秒</label><input type="number" id="duration" min="0.5" max="60" step="0.1" placeholder="不指定" inputmode="decimal"></div>
-        <div class="field"><label for="fit">時間沒填滿時</label><select id="fit"><option value="auto">自動</option><option value="fill">放慢到填滿</option><option value="max">照原速，後面留白</option></select></div>
-      </div>
-      <div class="field"><label for="tau">步調：<output id="tauout">照聲音決定</output></label><input type="range" id="tau" min="-2" max="2" step="0.5" value="0"></div>
-      <div class="field"><label for="pi">停頓的多寡：<output id="piout">照聲音決定</output></label><input type="range" id="pi" min="-2" max="2" step="0.5" value="0"></div>
-      <div class="two">
-        <div class="field"><label for="steps">合成步數</label><select id="steps"><option value="">預設</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></div>
-        <div class="field"><label for="cfg">引導強度</label><select id="cfg"><option value="">預設（2.5）</option><option>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></div>
-      </div>
-      <p class="hint">步數少比較快，步數多比較細。引導越強，越照著文字和描述走，但聲音可能變硬。</p>
-      <label class="check"><input type="checkbox" id="punct"><span>只在標點符號的地方停頓</span></label>
-      <label class="check"><input type="checkbox" id="repair" checked><span>自動檢查並重做破音的地方</span></label>
-      <div class="actions"><button type="button" id="reset">全部恢復預設</button></div>
-    </details>
-  </section>
-  </div>
-
-  <div id="tsbox"><p class="hint" id="tshint" hidden>請先完成這個驗證，確認你不是機器人。</p><div id="ts"></div></div>
-  <p class="err" id="err" role="alert"></p>
-
-  <section class="card status" id="status" aria-live="polite">
-    <div class="row"><div class="spin" aria-hidden="true"></div><div><div class="big" id="stbig">送出中⋯</div><div class="hint" id="stsmall"></div></div></div>
-    <div class="actions"><button type="button" id="cancel">取消排隊</button><button type="button" id="mute" hidden>停止播放</button></div>
-  </section>
-
-  <section class="card result" id="result" aria-live="polite">
-    <p class="label">合成結果</p>
-    <audio id="player" controls preload="auto"></audio>
-    <p class="tw" id="twtext" hidden></p>
-    <p class="tw" id="late" hidden></p>
-    <p class="hint" id="resinfo"></p>
-    <div class="actions">
-      <a id="download" class="main" href="#" download="bluemagpie-tts-v2.wav">下載 WAV</a>
-      <button type="button" id="again">換個種子再唸一次</button>
-      <button type="button" id="keep">沿用這個聲音</button>
-      <button type="button" id="savevoice">下載聲音檔</button>
-      <a href="https://github.com/OpenFormosa/BlueMagpie-TTS-v2/issues" target="_blank" rel="noopener">回報唸錯的地方</a>
-    </div>
-    <p class="notice">這段聲音由 AI 合成，並帶有浮水印。分享時請標示「AI 合成語音」，也請不要用來冒充別人。<span id="voicenotice" hidden>複製來的聲音檔也是個人資料，請和錄音一樣保管。</span></p>
+  <section class="card" aria-labelledby="exh">
+    <h2 id="exh" data-en="What else can it do? Tap an example">還會什麼？點一個例子聽聽看</h2>
+    <div class="ex" id="quick"></div>
+    <button type="button" class="quiet" id="allbtn" aria-expanded="false" aria-controls="all"></button>
+    <div id="all" hidden></div>
   </section>
 
   <footer>
-    <span id="privacy">你輸入的文字、錄音和合成的聲音只放在伺服器記憶體裡，不會存成檔案。錄音在合成完就丟掉。結果在記憶體多留 10 分鐘，讓你播放和下載，之後自動刪除。</span><br>
-    合成的聲音都帶有浮水印。需要確認某段音檔是不是 BlueMagpie-TTS 產生的，請寄到 <a href="mailto:hello@openformosa.com">hello@openformosa.com</a>。浮水印可能在轉檔或剪輯後失效；相符不能證明來源，驗不出來也不代表是真人錄音。使用前請讀<a href="https://openformosa.com/acceptable-use/" target="_blank" rel="noopener">可接受使用政策</a>。<br>
-    BlueMagpie-TTS V2 由 <a href="https://openformosa.com/" target="_blank" rel="noopener">OpenFormosa</a> 社群開發，模型與程式碼採 Apache 2.0：
+    <p><span data-en="Your text and recordings are not stored.">你的文字和錄音不會存成檔案。</span>
+    <span id="sponsor" data-en="The GPU for this demo is provided free of charge by &lt;a href=&quot;https://zaoseq.com/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;ZaoSeq&lt;/a&gt;.">線上試用的 GPU 由 <a href="https://zaoseq.com/" target="_blank" rel="noopener">造序科技</a> 免費提供。</span></p>
+    <p><a href="https://openformosa.com/" target="_blank" rel="noopener">OpenFormosa</a> ·
     <a href="https://github.com/OpenFormosa/BlueMagpie-TTS-v2" target="_blank" rel="noopener">GitHub</a> ·
     <a href="https://huggingface.co/OpenFormosa/BlueMagpie-TTS-v2" target="_blank" rel="noopener">Hugging Face</a> ·
-    <a href="https://openformosa.com/blog/2026/12/08/bluemagpie-tts-v2/" target="_blank" rel="noopener">介紹文章</a><br>
-    <span id="sponsor">線上試用的 GPU 由 <a href="https://zaoseq.com/" target="_blank" rel="noopener">造序科技</a> 免費提供。</span>
-    致謝請見 <a href="https://openformosa.com/community/#thanks" target="_blank" rel="noopener">官網致謝區</a>。
+    <a href="https://openformosa.com/blog/2026/12/08/bluemagpie-tts-v2/" target="_blank" rel="noopener" data-en="About the model">介紹文章</a> ·
+    <a href="https://openformosa.com/community/#thanks" target="_blank" rel="noopener" data-en="Thanks">致謝</a> ·
+    <a href="https://github.com/OpenFormosa/BlueMagpie-TTS-v2/issues" target="_blank" rel="noopener" data-en="Report a problem">回報問題</a></p>
+    <details>
+      <summary data-en="Privacy, watermark and rules">隱私、浮水印與使用規範</summary>
+      <p id="privacy" data-en="Your text, recording and the audio stay in the server's memory and are never written to a file. The recording is dropped as soon as the audio is made. The audio is kept in memory for 10 minutes so you can play and download it.">你輸入的文字、錄音和合成的聲音只放在伺服器記憶體裡，不會存成檔案。錄音在合成完就丟掉。結果在記憶體多留 10 分鐘，讓你播放和下載，之後自動刪除。</p>
+      <p data-en="All audio carries a watermark. To ask whether a file was made with BlueMagpie-TTS, write to &lt;a href=&quot;mailto:hello@openformosa.com&quot;&gt;hello@openformosa.com&lt;/a&gt;. Converting or editing can remove it: a match does not prove the source, and no match does not prove a real person.">合成的聲音都帶有浮水印。需要確認某段音檔是不是 BlueMagpie-TTS 產生的，請寄到 <a href="mailto:hello@openformosa.com">hello@openformosa.com</a>。浮水印可能在轉檔或剪輯後失效；相符不能證明來源，驗不出來也不代表是真人錄音。</p>
+      <p data-en="Please read the &lt;a href=&quot;https://openformosa.com/acceptable-use/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;acceptable use policy&lt;/a&gt;. Apart from cloned voices, the voices are made by the model and belong to no real person. Model and code: Apache 2.0.">使用前請讀<a href="https://openformosa.com/acceptable-use/" target="_blank" rel="noopener">可接受使用政策</a>。除了複製的聲音，其他聲音都由模型產生，不是任何真人的聲音。模型與程式碼採 Apache 2.0。</p>
+    </details>
   </footer>
 </main>
-
-<div class="bar"><div class="inner"><button class="go" id="go" type="button" disabled>先輸入文字</button></div></div>
 
 <script>
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
-  const RATE = 16000, SMOOTH = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  const $ = id => document.getElementById(id), Q = s => [...document.querySelectorAll(s)];
+  const RATE = 16000, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, SMOOTH = CALM ? 'auto' : 'smooth';
   let cfg = {maxChars: 200, maxRaw: 600, maxDesc: 80, maxRef: 15, minRef: 2, maxCue: 60, rate: [0.75, 1.6], places: [], turnstileSiteKey: '', gaId: '', hardware: 'gpu'};
   let job = null, audioURL = null, lastRun = null, live = null, t0 = 0;
   const state = {lang: 'zh', voice: 'bright', clip: null, saved: null};      // clip: Int16Array at 16 kHz; saved: {data, name, consent}
 
-  // ------------------------------------------------ what it can do: one tap fills in the text and the settings
-  const FEATURES = [
-    ['讀音', [
-      ['臺灣讀音', '「垃圾」會念成 ㄌㄜˋ ㄙㄜˋ。', {text: '出門的時候記得順便把垃圾拿去丟。'}],
-      ['中英夾雜', '英文直接寫在句子裡，不用切換語言。', {text: '這個 model 的 learning rate 要調小一點。'}],
-      ['整句英文', '同一個聲音也能唸英文。', {text: 'Thank you for listening. See you next week.'}],
-      ['數字', '同樣是 101，大樓的名字和樓層的數量念法不同。', {text: '臺北 101 一共有 101 層樓。'}],
-      ['拼音指定', '用拼音改成你要的念法。這句的「垃圾」會念成 ㄌㄚ ㄐㄧ。', {text: '出門的時候記得順便把[垃圾]{la1 ji1}拿去丟。'}],
-      ['注音指定', '注音也可以。一個字寫一個音，中間空一格。', {text: '這家[銀行]{ㄧㄣˊ ㄏㄤˊ}今天休息。'}],
-      ['多音字', '同一個「還」，一個念 ㄏㄞˊ，一個念 ㄏㄨㄢˊ。', {text: '他[還]{hai2}沒[還]{huan2}錢。'}],
+  // ------------------------------------------------ the page in Chinese or English. Fixed text: data-en on the element; other text: L(zh, en)
+  let ui = (new URLSearchParams(location.search).get('lang') || navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  const L = (zh, en) => ui === 'en' ? en : zh;
+  const zhOf = new Map();
+  function translate() {
+    document.documentElement.lang = L('zh-Hant-TW', 'en'); $('uilang').textContent = L('English', '中文'); $('uilang').lang = L('en', 'zh-Hant-TW');
+    for (const el of Q('[data-en]')) { if (!zhOf.has(el)) zhOf.set(el, el.innerHTML); el.innerHTML = L(zhOf.get(el), el.dataset.en); }
+    for (const [attr, key] of [['aria-label', 'enAl'], ['placeholder', 'enPh']]) for (const el of Q(key === 'enAl' ? '[data-en-al]' : '[data-en-ph]')) {
+      const id = attr + '-zh'; if (!el.hasAttribute('data-' + id)) el.setAttribute('data-' + id, el.getAttribute(attr)); el.setAttribute(attr, L(el.getAttribute('data-' + id), el.dataset[key]));
+    }
+    if (cfg.hardware === 'cpu') $('sponsor').innerHTML = $('sponsor').innerHTML.replace('GPU', L('主機', 'server'));
+    showExamples(); setLang(state.lang); setVoice(state.voice); showTempo('tau'); showTempo('pi'); setRate($('rate').value); clipNote(); openTool(null); updateCount(); updateGo();
+    $('recbtn').textContent = rec ? L('■ 說完了，停止', '■ Stop') : state.clip ? L('● 重新錄音', '● Record again') : L('● 開始錄音', '● Record');
+  }
+  $('uilang').onclick = () => { ui = ui === 'zh' ? 'en' : 'zh'; translate(); track('demo_ui_language', {ui}); };
+
+  // ------------------------------------------------ examples: one tap fills in the text and the settings, and plays the result
+  // [name, name in English, what to listen for, the same in English, settings, where to go when something is still missing]
+  const EXAMPLES = [
+    ['讀音', 'Readings', [
+      ['臺灣讀音', 'Taiwanese Mandarin', '「垃圾」會念成 ㄌㄜˋ ㄙㄜˋ。', '垃圾 is read lè sè, as in Taiwan.', {text: '出門的時候記得順便把垃圾拿去丟。'}],
+      ['中英夾雜', 'Mixed with English', '英文直接寫在句子裡，不用切換語言。', 'English words go straight into the sentence.', {text: '這個 model 的 learning rate 要調小一點。'}],
+      ['整句英文', 'English only', '同一個聲音也能唸英文。', 'The same voice reads English.', {text: 'Thank you for listening. See you next week.'}],
+      ['數字', 'Numbers', '同樣是 101，大樓的名字和樓層的數量念法不同。', '101 is read as a name first and as a number next.', {text: '臺北 101 一共有 101 層樓。'}],
+      ['拼音指定', 'Set a reading (pinyin)', '用拼音改成你要的念法。這句的「垃圾」會念成 ㄌㄚ ㄐㄧ。', 'Pinyin sets the reading: here 垃圾 is lā jī.', {text: '出門的時候記得順便把[垃圾]{la1 ji1}拿去丟。'}],
+      ['注音指定', 'Set a reading (Zhuyin)', '注音也可以。一個字寫一個音，中間空一格。', 'Zhuyin works too, one syllable per character.', {text: '這家[銀行]{ㄧㄣˊ ㄏㄤˊ}今天休息。'}],
+      ['多音字', 'Characters with two readings', '同一個「還」，一個念 ㄏㄞˊ，一個念 ㄏㄨㄢˊ。', '還 is read hái first and huán next.', {text: '他[還]{hai2}沒[還]{huan2}錢。'}],
     ]],
-    ['時間與重音', [
-      ['停頓', '在逗號後面停剛好 1 秒。', {text: '我想一想，{1.0s}好吧，就這樣決定了。'}],
-      ['片段剛好幾秒', '最後六個字剛好唸 2.5 秒。', {text: '好吧，[就這樣決定了]{2.5s}。'}],
-      ['片段快慢', '同一句話裡，一段放慢到 1.5 倍長，一段縮短到 0.7 倍長。', {text: '這句用一般速度，[這句慢慢說給你聽]{x1.5}，[這句快快帶過]{x0.7}。'}],
-      ['重音', '強調「我」。把標記移到「他」或「錢」，意思就不一樣。', {text: '[我]{重重}沒有說他偷了我的錢。'}],
-      ['整段剛好 5 秒', '整段聲音剛好 5 秒，配影片很方便。', {text: '歡迎收聽今天的節目，我們馬上開始。', duration: 5}],
-      ['字幕對時', '每一句在指定的時間開始，並在時間內唸完。', {text: '{@0.0-2.5s}大家好，歡迎回來。{@3.0-5.5s}今天要介紹三個重點。{@6.0-8.0s}先從第一個開始。'}],
-      ['語速', '整段加快到 1.4 倍。', {text: '出門的時候記得順便把垃圾拿去丟。', rate: 1.4}],
+    ['時間與重音', 'Timing and emphasis', [
+      ['停頓', 'Pause', '在逗號後面停剛好 1 秒。', 'Exactly one second of silence after the comma.', {text: '我想一想，{1.0s}好吧，就這樣決定了。'}],
+      ['片段剛好幾秒', 'Exact seconds for a part', '最後六個字剛好唸 2.5 秒。', 'The last six characters take exactly 2.5 seconds.', {text: '好吧，[就這樣決定了]{2.5s}。'}],
+      ['片段快慢', 'Slower and faster parts', '同一句話裡，一段放慢到 1.5 倍長，一段縮短到 0.7 倍長。', 'One part is 1.5 times as long, another 0.7 times.', {text: '這句用一般速度，[這句慢慢說給你聽]{x1.5}，[這句快快帶過]{x0.7}。'}],
+      ['重音', 'Emphasis', '強調「我」。把標記移到「他」或「錢」，意思就不一樣。', 'Stress on 我. Move the mark to another word and the meaning changes.', {text: '[我]{重重}沒有說他偷了我的錢。'}],
+      ['整段剛好 5 秒', 'Exactly 5 seconds', '整段聲音剛好 5 秒，配影片很方便。', 'The whole clip is exactly 5 seconds long.', {text: '歡迎收聽今天的節目，我們馬上開始。', duration: 5}],
+      ['字幕對時', 'Subtitle timing', '每一句在指定的時間開始，並在時間內唸完。', 'Every line starts on time and ends in time.', {text: '{@0.0-2.5s}大家好，歡迎回來。{@3.0-5.5s}今天要介紹三個重點。{@6.0-8.0s}先從第一個開始。'}],
+      ['講快一點', 'Speed', '整段加快到 1.4 倍。', 'Everything 1.4 times as fast.', {text: '出門的時候記得順便把垃圾拿去丟。', rate: 1.4}],
     ]],
-    ['臺語', [
-      ['臺語漢字', '輸入臺語漢字，直接唸臺語。', {lang: 'nan', text: '逐家好，今仔日欲來講機器學習。'}],
-      ['國語轉臺語', '輸入國語，先轉成臺語再唸。常見句子最自然，其他句子會逐詞轉換，不一定道地。', {lang: 'nan', text: '下雨了，出門要記得帶雨傘。'}],
-      ['國語夾臺語', '國語句子裡，只有「好食」唸臺語。', {text: '這家店的滷肉飯真的[好食]{台:hó-tsia̍h}，下次再來。'}],
-      ['臺羅指定', '用臺羅寫出讀音，調號或數字都可以。', {lang: 'nan', text: '[多謝]{台:to1-sia7}，後擺閣來坐。'}],
-      ['臺北腔', '「買」念 bué，「雞」念 kue。再把腔調換成宜蘭比比看。', {lang: 'nan', text: '阮阿母逐日去菜市仔買雞肉。', place: '臺北'}],
-      ['宜蘭腔', '同一句話，「買」念 bé，「雞」念 ke。', {lang: 'nan', text: '阮阿母逐日去菜市仔買雞肉。', place: '宜蘭'}],
+    ['臺語', 'Taiwanese', [
+      ['臺語漢字', 'Taiwanese characters', '輸入臺語漢字，直接唸臺語。', 'Written Taiwanese is read as it is.', {lang: 'nan', text: '逐家好，今仔日欲來講機器學習。'}],
+      ['國語轉臺語', 'Mandarin to Taiwanese', '輸入國語，先轉成臺語再唸。常見句子最自然，其他句子會逐詞轉換，不一定道地。', 'Mandarin is turned into Taiwanese first. Common sentences sound best.', {lang: 'nan', text: '下雨了，出門要記得帶雨傘。'}],
+      ['國語夾臺語', 'Taiwanese word in Mandarin', '國語句子裡，只有「好食」唸臺語。', 'Only 好食 is said in Taiwanese.', {text: '這家店的滷肉飯真的[好食]{台:hó-tsia̍h}，下次再來。'}],
+      ['臺羅指定', 'Set a reading (Tâi-lô)', '用臺羅寫出讀音，調號或數字都可以。', 'Tâi-lô sets the reading, with tone marks or numbers.', {lang: 'nan', text: '[多謝]{台:to1-sia7}，後擺閣來坐。'}],
+      ['臺北腔', 'Taipei accent', '「買」念 bué，「雞」念 kue。再聽宜蘭腔比比看。', '買 is bué and 雞 is kue. Compare it with Yilan.', {lang: 'nan', text: '阮阿母逐日去菜市仔買雞肉。', place: '臺北'}],
+      ['宜蘭腔', 'Yilan accent', '同一句話，「買」念 bé，「雞」念 ke。', 'The same sentence with bé and ke.', {lang: 'nan', text: '阮阿母逐日去菜市仔買雞肉。', place: '宜蘭'}],
     ]],
-    ['聲音', [
-      ['複製聲音', '錄幾秒你自己的聲音，讓它用你的音色說任何話。', {voice: 'clone', description: '', text: '這段聲音是照著一段錄音合成的。'}, 'clonebox'],
-      ['複製再換語氣', '錄音決定是誰的聲音，描述決定語氣。', {voice: 'clone', description: '音高偏高、語速偏快、很開心', text: '太好了，我們終於完成了！'}, 'clonebox'],
-      ['用文字描述', '不用錄音，寫一句話就有一個新聲音。寫出音高、音色、語速和語氣，效果最好。', {voice: 'custom', description: '聲音溫和低沉、語速緩慢、說故事的語氣', text: '夜深了，我來說一個故事給你聽。'}],
-      ['隨機聲音', '每個種子都是一個不存在的人的聲音。按「換一個聲音」多聽幾個。', {voice: 'random', description: '', text: '大家好，我是合成出來的聲音。'}],
-      ['同聲音換語氣', '聲音不變，只換語氣。變化會比換聲音小。', {voice: 'bright', description: '音高偏低、語速緩慢、很平靜', text: '今天的節目就到這裡，我們下次見。'}],
-      ['沿用聲音', '先合成一段，再按結果下面的「沿用這個聲音」，之後每一句都是同一個人。', {voice: 'saved', description: '', text: '我們下週同一時間再見。'}],
+    ['聲音', 'Voices', [
+      ['複製聲音', 'Clone a voice', '這是用你給的錄音複製出來的聲音。', 'This voice was cloned from your recording.', {voice: 'clone', text: '這段聲音是照著一段錄音合成的。'}],
+      ['複製再換語氣', 'Clone, then change the tone', '錄音決定是誰的聲音，描述決定語氣。', 'The recording sets the voice, the description sets the tone.', {voice: 'clone', description: '音高偏高、語速偏快、很開心', text: '太好了，我們終於完成了！'}],
+      ['用文字描述', 'Describe a voice', '不用錄音，寫一句話就有一個新聲音。寫出音高、音色、語速和語氣，效果最好。', 'One sentence makes a new voice. Describe pitch, timbre, speed and tone.', {voice: 'custom', description: '聲音溫和低沉、語速緩慢、說故事的語氣', text: '夜深了，我來說一個故事給你聽。'}],
+      ['隨機聲音', 'Random voice', '這是一個不存在的人的聲音。按「換一個聲音」多聽幾個。', 'This person does not exist. Press “Another voice” for more.', {voice: 'random', text: '大家好，我是合成出來的聲音。'}],
+      ['同聲音換語氣', 'Same voice, other tone', '聲音不變，只換語氣。變化會比換聲音小。', 'The voice stays, the tone changes a little.', {voice: 'bright', description: '音高偏低、語速緩慢、很平靜', text: '今天的節目就到這裡，我們下次見。'}],
+      ['沿用聲音', 'Keep a voice', '按下面的「下一句也用這個人的聲音」，之後每一句都是同一個人。', 'Press “Same voice for the next sentence” below and every sentence has the same speaker.', {voice: 'saved', text: '我們下週同一時間再見。'}],
     ]],
-    ['播放與微調', [
-      ['邊合成邊播放', '第一小段好了就開始播，不用等整段做完。', {stream: true, text: '今天我們要講的是語音合成，就是讓機器把文字唸出來。聽起來很簡單，其實每個字怎麼念、念多長、哪裡該停，都要先決定好。'}],
-      ['換個念法', '文字和聲音都不變，換一個種子，語調就有一點不同。', {seed: 7, text: '出門的時候記得順便把垃圾拿去丟。'}],
-      ['放慢步調', '步調變慢，停頓變多，像在慢慢解釋。', {tau: 1.5, pi: 1.5, text: '我們先看第一張圖，再看第二張，最後比較它們哪裡不一樣。'}],
-      ['照標點停頓', '只在標點符號的地方停。', {punct: true, text: '我們先看第一張圖，再看第二張，最後比較它們哪裡不一樣。'}],
-      ['4 步快速合成', '只走 4 步，比預設的 8 步快。聽聽看差在哪裡。', {steps: 4, text: '出門的時候記得順便把垃圾拿去丟。'}],
-      ['降低引導強度', '引導弱一點，聲音比較鬆，咬字也比較不緊。', {cfg: 1.5, text: '出門的時候記得順便把垃圾拿去丟。'}],
+    ['播放與微調', 'Playback and fine-tuning', [
+      ['邊合成邊播放', 'Play while it is made', '第一小段好了就開始播，不用等整段做完。', 'It starts as soon as the first part is ready.', {stream: true, text: '今天我們要講的是語音合成，就是讓機器把文字唸出來。聽起來很簡單，其實每個字怎麼念、念多長、哪裡該停，都要先決定好。'}],
+      ['換個唸法', 'Another take', '文字和聲音都不變，換一個種子，語調就有一點不同。', 'Same text and voice, another seed: a slightly different melody.', {seed: 7, text: '出門的時候記得順便把垃圾拿去丟。'}],
+      ['放慢步調', 'Slower pace', '步調變慢，停頓變多，像在慢慢解釋。', 'Slower, with more pauses, like an explanation.', {tau: 1.5, pi: 1.5, text: '我們先看第一張圖，再看第二張，最後比較它們哪裡不一樣。'}],
+      ['照標點停頓', 'Pause at punctuation', '只在標點符號的地方停。', 'It pauses only at punctuation.', {punct: true, text: '我們先看第一張圖，再看第二張，最後比較它們哪裡不一樣。'}],
+      ['4 步快速合成', 'Fast, in 4 steps', '只走 4 步，比預設的 8 步快。聽聽看差在哪裡。', '4 steps instead of 8. Can you hear the difference?', {steps: 4, text: '出門的時候記得順便把垃圾拿去丟。'}],
+      ['降低引導強度', 'Weaker guidance', '引導弱一點，聲音比較鬆，咬字也比較不緊。', 'Weaker guidance sounds looser.', {cfg: 1.5, text: '出門的時候記得順便把垃圾拿去丟。'}],
     ]],
   ];
-  const DEFAULTS = {rate: 1, seed: 0, duration: '', fit: 'auto', steps: '', cfg: '', tau: '', pi: '', punct: false, repair: true, stream: false, place: ''};
+  const QUICK = [                                                            // the six on the page: name in EXAMPLES, title and subtitle
+    ['中英夾雜', '中文夾英文', 'Chinese with English', '英文直接打在句子裡', 'Just type both'],
+    ['國語轉臺語', '說臺語', 'Speak Taiwanese', '輸入國語，它用臺語唸', 'Type Mandarin, hear Taiwanese'],
+    ['用文字描述', '說故事的聲音', 'A storyteller', '寫一句話，就有一個新聲音', 'One sentence makes a new voice'],
+    ['停頓', '停頓一下再說', 'A pause', '想停幾秒就停幾秒', 'As many seconds as you want'],
+    ['字幕對時', '幫影片字幕配音', 'Read out subtitles', '貼上字幕檔，每一句準時開始', 'Paste an SRT file, every line on time'],
+    ['複製聲音', '用我的聲音說話', 'Speak with my voice', '錄幾秒就能複製', 'A few seconds are enough'],
+  ];
+  const DEFAULTS = {rate: 1, seed: 0, duration: '', fit: 'auto', steps: '', cfg: '', tau: '', pi: '', punct: false, repair: true, stream: false, place: '', description: ''};
   const touched = {tau: false, pi: false};                                   // a slider that was not moved is not sent
+  const FIRST = L('出門的時候記得順便把垃圾拿去丟。', 'Hello! 歡迎來到臺灣，nice to meet you.');
+  const samples = new Set([FIRST, ...EXAMPLES.flatMap(g => g[2].map(x => x[4].text))]);
+  let mine = null, note = null;                                              // mine: the visitor's own text that an example replaced or that was cleared; note: what to listen for
 
-  function showTab(k) {
-    [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i === k); b.tabIndex = i === k ? 0 : -1; });
-    $('features').replaceChildren(...FEATURES[k][1].map(([label, why, set, focus]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-      b.onclick = () => { applyFeature(set); $('why').textContent = why; $('why').hidden = false; track('demo_example', {example: label}); if (focus) $(focus).scrollIntoView({behavior: SMOOTH, block: 'center'}); };
-      return b;
+  function showExamples() {
+    const button = (x, title, sub) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = title;
+      if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
+      b.onclick = () => runExample(x); return b;
+    };
+    const find = name => EXAMPLES.flatMap(g => g[2]).find(x => x[0] === name);
+    $('quick').replaceChildren(...QUICK.map(([name, zh, en, subzh, suben]) => button(find(name), L(zh, en), L(subzh, suben))));
+    $('all').replaceChildren(...EXAMPLES.flatMap(([zh, en, list]) => {
+      const h = document.createElement('h3'), d = document.createElement('div'); h.textContent = L(zh, en); d.className = 'chips'; d.append(...list.map(x => button(x, L(x[0], x[1])))); return [h, d];
     }));
-    $('why').hidden = true;
+    const open = !$('all').hidden, n = EXAMPLES.reduce((s, g) => s + g[2].length, 0);
+    $('allbtn').textContent = open ? L('收起來', 'Show fewer') : L('看全部 ' + n + ' 個例子', 'All ' + n + ' examples'); $('allbtn').setAttribute('aria-expanded', open);
   }
-  FEATURES.forEach(([name], k) => {
-    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = name; b.onclick = () => showTab(k); $('tabs').appendChild(b);
-  });
-  $('tabs').addEventListener('keydown', e => {
-    const step = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (!step) return;
-    const all = [...$('tabs').children], k = (all.indexOf(document.activeElement) + step + all.length) % all.length; showTab(k); all[k].focus();
-  });
-  function applyFeature(set) {
-    setOptions(DEFAULTS); setOptions(set);
-    $('text').value = set.text; setLang(set.lang || 'zh'); $('place').value = set.place || '';
-    if (set.description !== undefined) $('desc').value = set.description;
+  $('toex').onclick = () => { $('exh').scrollIntoView({behavior: SMOOTH, block: 'start'}); $('quick').firstChild.focus({preventScroll: true}); };
+  $('allbtn').onclick = () => { $('all').hidden = !$('all').hidden; showExamples(); };
+  function runExample(x) {
+    if (busy()) return;
+    const set = x[4], text = $('text').value, own = text.trim() && !samples.has(text), keep = own && (set.voice || EXAMPLES[4][2].includes(x));      // examples of voices and settings use the visitor's own text
+    if (own && !keep) mine = {text, lang: state.lang, caret, undo: Object.fromEntries(Object.keys(set).filter(k => k in DEFAULTS).map(k => [k, k in touched ? touched[k] ? $(k).value : '' : $(k === 'description' ? 'desc' : k)[typeof DEFAULTS[k] === 'boolean' ? 'checked' : 'value']]))};
+    setOptions(DEFAULTS); setOptions(set); setText(keep ? text : set.text); setLang(keep ? state.lang : set.lang || 'zh'); $('place').value = set.place || '';
     if (set.voice && (set.voice !== 'saved' || state.saved)) setVoice(set.voice);
-    updateCount(); updateGo();
+    if (!set.voice && (state.voice === 'custom' || state.voice === 'clone' && !(state.clip && $('consent').checked))) setVoice('bright');      // an example always plays: not with a voice that still needs something
+    $('desc').value = set.description || ''; showMine(); updateGo(); track('demo_example', {example: x[0]});
+    if (x[0] === '字幕對時') say(L('要用你的字幕？把 SRT 的內容直接貼進文字框，或按下面的「匯入我的字幕檔」。', 'Your own subtitles? Paste the SRT text into the box, or press “Use my own subtitle file” below.'));
+    $('go').click(); note = [x[2], x[3], MARKED[x[0]]];                                // plays it, or goes to what is still missing (a recording)
   }
+  // after an example: do the same with the visitor's own text
+  const MARKED = {拼音指定: 'read', 注音指定: 'read', 停頓: 'pause', 片段剛好幾秒: 'span', 片段快慢: 'speed', 重音: 'stress', 國語夾臺語: 'tailo', 臺羅指定: 'tailo', 字幕對時: 'srt'};
+  const useName = () => ({read: L('在我的文字裡改發音', 'Fix a word in my text'), pause: L('在我的文字裡加停頓', 'Add a pause to my text'), span: L('指定我的幾個字唸幾秒', 'Set the seconds for my words'), speed: L('把我的幾個字放慢或加快', 'Slow down or speed up my words'),
+    stress: L('在我的文字裡加重音', 'Stress a word in my text'), tailo: L('在我的文字裡夾臺語', 'Add Taiwanese to my text'), srt: L('匯入我的字幕檔', 'Use my own subtitle file')})[$('use').dataset.mark] || '';
+  $('use').onclick = () => { const m = $('use').dataset.mark; if (m === 'srt') return $('srtfile').click(); if (mine) $('mine').click(); openMark(m); };
+  function showMine() { $('mine').hidden = $('mine2').hidden = !mine; }
+  $('mine').onclick = $('mine2').onclick = () => { setOptions(mine.undo); const back = mine; mine = null; setText(back.text); setLang(back.lang); showMine(); updateGo(); $('text').focus(); if (back.caret) $('text').setSelectionRange(...(caret = back.caret)); };
+  function setRate(v) { $('rate').value = v; $('rateout').textContent = L((+v).toFixed(2) + ' 倍', (+v).toFixed(2) + '×'); }
   function setOptions(o) {
-    if ('rate' in o) { $('rate').value = o.rate; $('rateout').textContent = (+o.rate).toFixed(2); }
+    if ('rate' in o) setRate(o.rate);
+    if ('description' in o) $('desc').value = o.description;
     for (const k of ['seed', 'duration', 'fit', 'steps', 'cfg', 'place']) if (k in o) $(k).value = o[k];
     for (const k of ['stream', 'punct', 'repair']) if (k in o) $(k).checked = o[k];
     for (const k of ['tau', 'pi']) if (k in o) { touched[k] = o[k] !== ''; $(k).value = o[k] || 0; showTempo(k); }
-    if (['duration', 'steps', 'cfg', 'tau', 'pi', 'punct'].some(k => o[k])) $('more').open = true;
   }
-  const TEMPO = {tau: [['快很多', '快', '快一點'], ['慢一點', '慢', '慢很多']], pi: [['少很多', '少', '少一點'], ['多一點', '多', '多很多']]};
+  const TEMPO = {tau: [['快很多', '快', '快一點', '慢一點', '慢', '慢很多'], ['much faster', 'faster', 'a bit faster', 'a bit slower', 'slower', 'much slower']],
+    pi: [['少很多', '少', '少一點', '多一點', '多', '多很多'], ['far fewer', 'fewer', 'a bit fewer', 'a bit more', 'more', 'many more']]};
   function showTempo(k) {
-    const v = +$(k).value, w = TEMPO[k];
-    $(k + 'out').textContent = !touched[k] ? '照聲音決定' : v === 0 ? '平均' : w[v < 0 ? 0 : 1][v < 0 ? (v <= -1.5 ? 0 : v <= -1 ? 1 : 2) : (v >= 1.5 ? 2 : v >= 1 ? 1 : 0)];
+    const v = +$(k).value, w = L(...TEMPO[k]);
+    $(k + 'out').textContent = !touched[k] ? L('照聲音決定', 'follows the voice') : v === 0 ? L('平均', 'average') : w[v < 0 ? (v <= -1.5 ? 0 : v <= -1 ? 1 : 2) : (v >= 1.5 ? 5 : v >= 1 ? 4 : 3)];
   }
-  $('reset').onclick = () => { setOptions(DEFAULTS); updateGo(); };
+  function showChanges() {                                                   // settings that differ from the defaults stay visible while their panel is closed
+    const c = [], sec = $('duration').value;
+    if ($('desc').value.trim() && !['custom', 'random'].includes(state.voice)) c.push(L('語氣', 'tone'));
+    if (+$('rate').value !== 1) c.push(L('語速 ', 'speed ') + $('rateout').textContent);
+    if (sec) c.push(L('整段 ' + sec + ' 秒', sec + ' s in total'));
+    if (touched.tau) c.push(L('步調', 'pace')); if (touched.pi) c.push(L('停頓的多寡', 'amount of pauses'));
+    if ($('punct').checked) c.push(L('只在標點停頓', 'pauses at punctuation')); if ($('stream').checked) c.push(L('邊合成邊播放', 'play while it is made'));
+    if ($('steps').value) c.push(L($('steps').value + ' 步', $('steps').value + ' steps')); if ($('cfg').value) c.push(L('引導 ', 'guidance ') + $('cfg').value);
+    if (!$('repair').checked) c.push(L('不修破音', 'no crack repair'));
+    $('changed').hidden = !c.length; $('changes').textContent = L('已調整：', 'Changed: ') + c.join(L('、', ', ')); $('fit').hidden = !sec;
+  }
+  $('reset').onclick = () => { const d = $('desc').value; setOptions(DEFAULTS); if (['custom', 'random'].includes(state.voice)) $('desc').value = d; updateGo(); };
+
+  // ------------------------------------------------ fine-tuning: one tool open at a time
+  const reveal = el => { if (!el.hidden) el.scrollIntoView({behavior: SMOOTH, block: el.offsetHeight > innerHeight - 180 ? 'start' : 'nearest'}); };      // what a press opened comes into view, above the button
+  const TOOLS = {                                                            // tool -> its parts: [box or mark, name, name in English]; a mark (see MARKS) changes one word
+    rate: [['t-rate', '整段的語速', 'Speed of everything'], ['speed', '幾個字的語速', 'Speed of a few words']],
+    tone: [['t-tone']],
+    length: [['t-length', '整段幾秒', 'Length of everything'], ['span', '幾個字唸幾秒', 'Length of a few words']],
+    read: [['read', '用拼音或注音', 'Pinyin or Zhuyin'], ['tailo', '唸成臺語', 'In Taiwanese']],
+    pause: [['pause', '停頓幾秒', 'Pause'], ['cue', '指定開始時間', 'Start time']],
+    stress: [['stress']],
+    more: [['t-more']],
+  };
+  let tool = null;
+  function showTools(on) { $('tools').hidden = !on; $('toolbtn').setAttribute('aria-expanded', on); }
+  $('toolbtn').onclick = () => { const on = $('tools').hidden; if (!on) openTool(null); showTools(on); reveal($('tools')); if (on) track('demo_panel', {panel: 'tools'}); };
+  function openTool(name, part) {                                            // openTool(null) closes it
+    if (name === 'tone' && ['custom', 'random'].includes(state.voice)) { openTool(null); $('desc').focus(); return; }      // this voice already has its description box
+    if (name) showTools(true);
+    tool = name; const parts = TOOLS[name] || [], now = parts.find(p => p[0] === part) || parts[0], what = now ? now[0] : '';
+    for (const b of $('tools').children) if (b.dataset.t) { b.setAttribute('aria-expanded', b.dataset.t === name); if (b.dataset.t === name) b.after($('tool')); }      // opens under its own button
+    $('scope').hidden = parts.length < 2;
+    $('scope').replaceChildren(...parts.map(p => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = L(p[1], p[2]); b.setAttribute('aria-pressed', p === now); if (MARKS[p[0]]) b.dataset.m = p[0];
+      b.onclick = () => { openTool(name, p[0]); if (!MARKS[p[0]]) $('scope').children[parts.indexOf(p)].focus(); }; return b;
+    }));
+    for (const id of ['t-rate', 't-tone', 't-length', 't-more']) $(id).hidden = id !== what;
+    $('t-mark').hidden = !MARKS[what]; $('tool').hidden = !name; closeMark(); if (MARKS[what]) startMark(what); reveal($('tool'));
+  }
+  const openMark = m => openTool(Object.keys(TOOLS).find(k => TOOLS[k].some(p => p[0] === m)), m);
+  $('tools').onclick = e => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    if (b.dataset.t === tool) return openTool(null);
+    openTool(b.dataset.t); track('demo_panel', {panel: b.dataset.t});
+  };
+  $('fix').onclick = () => openMark('read');
+  for (const type of ['input', 'change']) for (const id of ['tool', 'longbox']) $(id).addEventListener(type, () => updateGo());
 
   // ------------------------------------------------ start
   function track(name, params) { try { if (window.gtag) window.gtag('event', name, Object.assign({model_name: 'bluemagpie-tts-v2', demo_host: location.hostname}, params || {})); } catch (e) {} }
@@ -398,91 +480,138 @@ footer a{color:var(--prose)}
     gtag('js', new Date()); gtag('config', id, {anonymize_ip: true});
   }
   async function init() {
-    showTab(0);
+    $('text').value = FIRST; translate();
     try { cfg = Object.assign(cfg, await T.config()); } catch (e) {}
     loadGA(cfg.gaId);
     $('text').maxLength = cfg.maxRaw; $('desc').maxLength = cfg.maxDesc;
     $('rate').min = cfg.rate[0]; $('rate').max = cfg.rate[1];
     cfg.places.forEach(p => { const o = document.createElement('option'); o.value = o.textContent = p; $('place').appendChild(o); });
-    if (cfg.hardware === 'cpu') $('sponsor').innerHTML = '線上試用的主機由 <a href="https://zaoseq.com/" target="_blank" rel="noopener">造序科技</a> 免費提供。';
-    T.ready();
+    T.ready(); translate();
     refreshPill(); setInterval(refreshPill, 10000);
     const p = new URLSearchParams(location.search);
-    track('demo_open', {utm_source: p.get('utm_source') || '', utm_content: p.get('utm_content') || ''});
-    updateCount(); updateGo();
+    track('demo_open', {utm_source: p.get('utm_source') || '', utm_content: p.get('utm_content') || '', ui});
   }
-  async function refreshPill() {
+  async function refreshPill() {                                              // shown only when there is something to know
     if (document.hidden) return;
+    let s = '';
     try {
-      const s = await T.status();
-      if (!s) $('pill').hidden = true;
-      else if (!s.ready) $('pill').textContent = '模型準備中';
-      else if (s.waiting) $('pill').innerHTML = '排隊 <b>' + (+s.waiting) + '</b> 段・約 ' + fmt(s.eta);
-      else $('pill').innerHTML = '<b>現在不用排隊</b>';
-    } catch (e) { $('pill').textContent = '連不上伺服器'; }
+      const x = await T.status();
+      if (x && !x.ready) s = L('模型準備中', 'Getting ready');
+      else if (x && x.waiting) s = L('排隊 ' + (+x.waiting) + ' 段・約 ' + fmt(x.eta), (+x.waiting) + ' waiting, about ' + fmt(x.eta));
+    } catch (e) { s = L('連不上伺服器', 'Offline'); }
+    $('pill').textContent = s; $('pill').hidden = !s;
   }
-  const fmt = s => s < 60 ? Math.max(1, Math.round(s)) + ' 秒' : Math.round(s / 60) + ' 分鐘';
+  const fmt = s => s < 60 ? Math.max(1, Math.round(s)) + L(' 秒', ' s') : Math.round(s / 60) + L(' 分鐘', ' min');
 
   // ------------------------------------------------ text and markup
   function setLang(v) {
     state.lang = v; [...$('lang').children].forEach(c => c.setAttribute('aria-pressed', c.dataset.v === v));
-    $('text').placeholder = v === 'nan' ? '例如：逐家好，今仔日欲來講機器學習。' : '例如：出門的時候記得順便把垃圾拿去丟。';
-    $('langhint').textContent = v === 'nan' ? '輸入臺語漢字最準。輸入國語也可以，會先轉成臺語再唸。' : '國語句子裡可以直接夾英文。';
+    $('text').placeholder = v === 'nan' ? L('例如：', 'For example: ') + '逐家好，今仔日欲來講機器學習。' : L('想聽什麼就打什麼，中文、英文都可以。', 'Type Chinese, English, or both.');
     $('placebox').hidden = v !== 'nan';
   }
   $('lang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setLang(b.dataset.v); updateGo(); } });
   const spoken = s => s.replace(/^\[台語\]/, '').replace(/\{[^{}]*\}|[\[\]]/g, '').trim().length;      // as synthesis.spoken_length
   function updateCount() {
     const n = spoken($('text').value.trim());
-    $('count').textContent = n + ' / ' + cfg.maxChars; $('count').classList.toggle('over', n > cfg.maxChars);
+    $('count').textContent = n + ' / ' + cfg.maxChars + L(' 字', ''); $('count').classList.toggle('over', n > cfg.maxChars);
+    const long = n >= 60; $('longbox').hidden = !long; (long ? $('longbox') : $('t-more')).prepend($('streambox'));      // a long text takes a moment, so the choice comes to the visitor
   }
-  $('text').addEventListener('input', () => { $('markerr').textContent = ''; updateCount(); updateGo(); });
-  $('clear').onclick = () => { $('text').value = ''; updateCount(); updateGo(); $('text').focus(); };
-  const MARKS = {pause: ['{0.5s}', 1, 4], cue: ['{@1.0s}', 2, 5], span: ['1.5s', 0, 3], speed: ['x1.3', 1, 4], stress: ['重', 0, 1], read: ['拼音或注音', 0, 5], tailo: ['台:臺羅', 2, 4]};
-  $('marks').addEventListener('pointerdown', e => e.preventDefault());        // keep the selection in the text box
-  $('marks').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const box = $('text'), v = box.value, [mark, i, j] = MARKS[b.dataset.m];
-    const outside = p => p > 0 && v.lastIndexOf('{', p - 1) > v.lastIndexOf('}', p - 1) ? v.indexOf('}', p) + 1 || v.length : p;      // a mark never goes inside another one
-    const a = outside(box.selectionStart), z = outside(box.selectionEnd);
-    const alone = mark[0] === '{', head = alone ? '' : '[' + v.slice(a, z) + ']{', add = alone ? mark : head + mark + '}';
-    $('markerr').textContent = '';
-    if (!alone && a === z) { $('markerr').textContent = '請先在文字框選取要標記的字，再按「' + b.textContent + '」。'; return; }
-    box.value = v.slice(0, alone ? z : a) + add + v.slice(z); box.focus();
-    const from = (alone ? z : a) + head.length; box.setSelectionRange(from + i, from + j);      // the value is selected: type to change it
-    updateCount(); updateGo(); track('demo_mark', {mark: b.dataset.m});
+  function setText(v) { $('text').value = v; caret = null; say(''); note = null; updateCount(); }
+  function say(msg) { $('textnote').textContent = msg; $('textnote').hidden = !msg; }
+  $('text').addEventListener('input', () => { $('markerr').textContent = ''; say(''); note = null; if (mine && mine.cleared) { mine = null; showMine(); } updateCount(); updateGo(); });
+  $('text').addEventListener('focus', () => { if (samples.has($('text').value) && !mark) $('text').select(); });      // typing replaces a text that is not the visitor's own
+  $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('go').click(); } });
+  $('clear').onclick = () => { const text = $('text').value; if (text.trim() && !samples.has(text)) mine = {text, lang: state.lang, caret, undo: {}, cleared: true}; showMine(); setText(''); updateGo(); $('text').focus(); };
+
+  // marks: the word at the cursor (or the selection) gets a mark, written from a small form, so nobody has to know the syntax
+  const MARKS = {
+    read: {ask: w => L('「' + w + '」要唸成', 'Read “' + w + '” as'), hint: () => L('用拼音加聲調數字，或用注音。一個字一個音，中間空一格。', 'Pinyin with tone numbers, or Zhuyin. One syllable per character, with a space between them.'), ph: 'le4 se4、ㄌㄜˋ ㄙㄜˋ', make: v => v, kind: /^(?!台:|重)[^\d.]/},
+    tailo: {ask: w => L('「' + w + '」的臺語唸成', 'Say “' + w + '” in Taiwanese as'), hint: () => L('用臺羅拼音，調號或數字都可以。', 'Tâi-lô, with tone marks or numbers.'), ph: 'hó-tsia̍h', make: v => '台:' + v, kind: /^台:/},
+    pause: {ask: w => L('在「' + w + '」後面停幾秒', 'Seconds of silence after “' + w + '”'), num: [0.5, 0.1, 10], make: v => '{' + v + 's}', at: 'after'},
+    cue: {ask: w => L('從第幾秒開始說「' + w + '」', 'Start “' + w + '” at second'), num: [1, 0, 60], make: v => '{@' + v + 's}', at: 'before'},
+    span: {ask: w => L('「' + w + '」剛好唸幾秒', 'Seconds for “' + w + '”'), num: [1.5, 0.2, 30], make: v => v + 's', kind: /^[\d.]+s$/},
+    speed: {ask: w => L('「' + w + '」要多快', 'How fast is “' + w + '”?'), pick: [['x1.5', '慢很多', 'Much slower'], ['x1.25', '慢一點', 'A bit slower'], ['x0.8', '快一點', 'A bit faster'], ['x0.65', '快很多', 'Much faster']], make: v => v, kind: /^x[\d.]+$/},
+    stress: {ask: w => L('「' + w + '」加重音', 'Emphasis on “' + w + '”'), pick: [['重', '一般', 'Normal'], ['重重', '特別強', 'Strong']], make: v => v, kind: /^重+$/},
   };
-  $('srtgo').onclick = () => {
-    const sec = m => +m[1] * 3600 + +m[2] * 60 + +m[3] + +('0.' + m[4]), num = x => x.toFixed(2).replace(/0$/, '');
+  let mark = null, caret = null;                                             // caret: [from, to] in the text box, kept when the focus leaves it
+  document.addEventListener('selectionchange', () => { if (document.activeElement === $('text')) { caret = [$('text').selectionStart, $('text').selectionEnd]; if (mark) showMark(); } });
+  function target() {                                                        // -> {a, b, word, box}: box = the mark [..]{..} that already holds the word
+    const v = $('text').value; if (!v.trim()) return null;
+    let [a, b] = caret || [0, 0]; const around = [...v.matchAll(/\[([^\[\]]*)\]\{([^{}]*)\}|\{[^{}]*\}/g)].map(m => ({a: m.index, b: m.index + m[0].length, word: m[1], attrs: m[2]}));
+    const box = around.find(m => a >= m.a && b <= m.b && a < m.b);
+    if (box && box.word !== undefined) return {a: box.a, b: box.b, word: box.word, box};
+    if (box) a = b = Math.max(0, box.a - 1);
+    if (a === b) {
+      const seg = window.Intl && Intl.Segmenter ? [...new Intl.Segmenter('zh-Hant', {granularity: 'word'}).segment(v)].map(s => [s.index, s.index + s.segment.length, s.isWordLike]) : [...v].map((c, i) => [i, i + 1, /[\p{L}\p{N}]/u.test(c)]);
+      const w = seg.find(s => s[2] && a >= s[0] && a < s[1]) || seg.filter(s => s[2] && s[1] <= a).pop() || seg.find(s => s[2]); if (!w) return null;
+      [a, b] = w;
+    }
+    if (around.some(m => a < m.b && b > m.a)) return null;                    // the selection cuts through a mark
+    return {a, b, word: v.slice(a, b)};
+  }
+  function closeMark() { mark = null; $('markedit').hidden = true; $('markerr').textContent = ''; }
+  function showMark() {
+    const t = target(), m = MARKS[mark]; $('markerr').textContent = '';
+    if (!t) { $('markedit').hidden = true; $('markerr').textContent = $('text').value.trim() ? L('請點一下上面文字裡要改的詞。', 'Tap the word in the text above.') : L('請先在上面打字。', 'Type something above first.'); return; }
+    $('marklabel').textContent = m.ask(t.word); $('markhint').textContent = m.hint ? m.hint() : L('要改別的詞，就點一下上面文字裡的那個詞。', 'To change another word, tap it in the text above.'); $('markedit').hidden = false;
+  }
+  function startMark(name) {
+    mark = name; const m = MARKS[mark], el = document.createElement(m.pick ? 'select' : 'input'); el.id = 'markval';
+    if (m.pick) el.append(...m.pick.map(([v, zh, en]) => new Option(L(zh, en), v)));
+    else if (m.num) { el.type = 'number'; [el.value, el.min, el.max] = m.num; el.step = 0.1; el.inputMode = 'decimal'; } else { el.type = 'text'; el.placeholder = m.ph; el.autocapitalize = 'off'; el.autocomplete = 'off'; el.spellcheck = false; }
+    $('markslot').replaceChildren(el); showMark(); if (caret && !$('markedit').hidden) el.focus({preventScroll: true}); track('demo_mark', {mark});
+  }
+  $('markedit').onsubmit = e => {
+    e.preventDefault();
+    const m = MARKS[mark], t = target(), value = $('markval').value.trim(), v = $('text').value; if (!t) return showMark();
+    const han = [...t.word].every(c => /\p{Script=Han}/u.test(c)), n = value.split(/\s+/).length;
+    if (!value) { $('markerr').textContent = L('請先填要怎麼改。', 'Fill in the box first.'); return; }
+    if (mark === 'read' && han && n !== t.word.length) { $('markerr').textContent = L('「' + t.word + '」有 ' + t.word.length + ' 個字，所以要寫 ' + t.word.length + ' 個音，中間空一格。', '“' + t.word + '” has ' + t.word.length + ' characters, so write ' + t.word.length + ' syllables with spaces between them.'); return; }
+    const add = m.make(value); let from = t.a, to = t.b, put;
+    if (m.at) { from = to = m.at === 'after' ? t.b : t.a; put = add; }
+    else put = '[' + t.word + ']{' + [...(t.box ? t.box.attrs.split(/\s+/).filter(x => x && !m.kind.test(x)) : []), add].join(' ') + '}';
+    $('text').value = v.slice(0, from) + put + v.slice(to); caret = [from + 1, from + 1]; openTool(null); note = null; updateCount(); updateGo();
+    say(L('已加上標記，按下面的按鈕聽聽看。', 'Added. Press the button below to hear it.'));
+  };
+
+  // subtitles: pasted into the text box, or from a file
+  function useSRT(srt) {
+    const sec = m => (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + +('0.' + m[4]), num = x => x.toFixed(2).replace(/0$/, '');
     let out = '', used = 0, skipped = 0, last = 0;
-    for (const block of $('srt').value.replace(/\r/g, '').split(/\n\s*\n/)) {
-      const t = [...block.matchAll(/(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})/g)], lines = block.split('\n'), at = lines.findIndex(l => l.includes('-->'));
+    for (const block of srt.replace(/\r/g, '').split(/\n\s*\n/)) {
+      const t = [...block.matchAll(/(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})/g)], lines = block.split('\n'), at = lines.findIndex(l => l.includes('-->'));
       if (t.length < 2 || at < 0) continue;
-      const a = Math.max(sec(t[0]), last), b = sec(t[1]), text = lines.slice(at + 1).join('，').replace(/<[^>]*>|[\[\]{}]/g, '').trim();
+      const a = Math.max(sec(t[0]), last), b = sec(t[1]), text = lines.slice(at + 1).filter(l => l.trim()).join('，').replace(/<[^>]*>|[\[\]{}]/g, '').trim();
       if (!text || b <= a || b > cfg.maxCue) { skipped++; continue; }
       out += '{@' + num(a) + '-' + num(b) + 's}' + text + (/[。！？!?…]$/.test(text) ? '' : '。'); last = b; used++;
     }
-    $('srtmsg').textContent = !used ? '讀不到字幕。請確認有「00:00:00,000 --> 00:00:02,500」這樣的時間。' : '放進了 ' + used + ' 句' + (skipped ? '，另外 ' + skipped + ' 句沒有文字、時間不對，或超過 ' + cfg.maxCue + ' 秒，所以略過。' : '。');
-    if (used) { $('text').value = out; updateCount(); updateGo(); }
-    track('demo_srt', {cues: used});
-  };
+    if (used) setText(out);
+    say(!used ? L('讀不到字幕。請確認裡面有「00:00:00,000 --> 00:00:02,500」這樣的時間。', 'No subtitles found. They need times such as 00:00:00,000 --> 00:00:02,500.')
+      : L('放進了 ' + used + ' 句字幕，每一句會準時開始' + (skipped ? '。另外 ' + skipped + ' 句沒有文字、時間不對，或超過 ' + cfg.maxCue + ' 秒，所以略過。' : '。'), used + ' lines, each will start on time' + (skipped ? '. ' + skipped + ' were left out: no text, wrong times, or later than ' + cfg.maxCue + ' s.' : '.')));
+    updateGo(); track('demo_srt', {cues: used});
+  }
+  $('text').addEventListener('paste', e => { const s = (e.clipboardData || {getData: () => ''}).getData('text'); if (s.includes('-->')) { e.preventDefault(); useSRT(s); } });
+  $('srtbtn').onclick = () => $('srtfile').click();
+  $('srtfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) useSRT(f.size < 1e6 ? await f.text() : ''); };
 
   // ------------------------------------------------ voices
-  const DESC = {
-    custom: ['想要的聲音', '例如：聲音溫和、說故事的語氣', '寫出音高、音色、語速和語氣，效果最好。'],
-    random: ['想要的聲音（選填）', '例如：音高偏低、音色沙啞', ''],
-  };
+  const SOUND = '聲音溫和低沉、說故事的語氣';                                    // what the description box starts with; a tap on the box selects it
+  $('desc').onfocus = () => { if ($('desc').value === SOUND) $('desc').select(); };
   function setVoice(v) {
-    state.voice = v; [...$('voice').children].forEach(c => c.setAttribute('aria-pressed', c.dataset.v === v));
+    state.voice = v; const made = v === 'custom' || v === 'random';
+    for (const c of $('voice').children) if (c.dataset.v) c.setAttribute('aria-pressed', c.dataset.v === v);
     $('clonebox').hidden = v !== 'clone';
     $('consentbox').hidden = !(v === 'clone' || (v === 'saved' && state.saved && state.saved.consent === false));
-    const [label, example, hint] = DESC[v] || ['換一種語氣（選填）', '例如：音高偏低、語速緩慢、很平靜', '聲音不變，只影響語氣。變化比換聲音小。'];
-    $('desclabel').textContent = label; $('desc').placeholder = example; $('deschint').textContent = hint;
+    $('describe').hidden = !made; (made ? $('describe') : $('t-tone')).prepend($('descbox')); if (made && tool === 'tone') openTool(null);      // a description makes the voice, or only colours it
+    $('desclabel').textContent = v === 'custom' ? L('想要什麼樣的聲音？寫一句話', 'What should it sound like? Write one sentence') : v === 'random' ? L('想要的聲音（可以不填）', 'What it should sound like (optional)') : L('語氣（可以不填，變化比換聲音小）', 'Tone (optional; a smaller change than another voice)');
+    $('desc').placeholder = made ? L('例如：聲音低沉溫和、說故事的語氣', 'In Chinese, e.g. 聲音低沉溫和、說故事的語氣') : L('例如：很開心、語速偏快', 'In Chinese, e.g. 很開心、語速偏快');
+    $('descchips').replaceChildren(...[['聲音溫和、說故事的語氣', '說故事', 'Storyteller'], ['音高偏高、語速偏快、很開心', '開心', 'Happy'], ['音高偏低、語速緩慢、很平靜', '平靜', 'Calm']].map(([text, zh, en]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = L(zh, en); b.onclick = () => { $('desc').value = text; updateGo(); }; return b;
+    }));
     updateGo();
   }
-  $('voice').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { if (b.dataset.v !== state.voice) $('desc').value = ''; setVoice(b.dataset.v); } });
-  $('descchips').onclick = e => { const b = e.target.closest('button'); if (b) { $('desc').value = b.textContent; updateGo(); } };
-  $('desc').addEventListener('input', updateGo); $('consent').onchange = () => updateGo();
+  $('voice').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { if (b.dataset.v !== state.voice) $('desc').value = b.dataset.v === 'custom' ? SOUND : ''; setVoice(b.dataset.v); reveal($('clonebox')); reveal($('describe')); } });
+  $('desc').addEventListener('input', () => updateGo()); $('consent').onchange = () => updateGo();
   function setSaved(data, name, consent) {                                    // consent false: the visitor has to tick the box for this voice
     state.saved = {data, name, consent}; $('savedname').textContent = name;
     $('voice').querySelector('[data-v=saved]').hidden = false; $('desc').value = ''; if (consent === false) $('consent').checked = false;
@@ -513,35 +642,39 @@ footer a{color:var(--prose)}
   function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)); return btoa(s); }
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   let clipURL = null;
+  function clipNote() {
+    $('rectime').textContent = !state.clip ? L('3 到 10 秒最剛好。只要一個人的聲音，不要有配樂。', '3 to 10 seconds is best. One speaker, no music.')
+      : L('會用這 ' + (state.clip.length / RATE).toFixed(1) + ' 秒來複製聲音' + (state.cut ? '（只取前 ' + cfg.maxRef + ' 秒）。' : '。'), 'These ' + (state.clip.length / RATE).toFixed(1) + ' seconds will be used' + (state.cut ? ' (the first ' + cfg.maxRef + ' s only).' : '.'));
+  }
   async function useBlob(blob, how) {
     $('recerr').textContent = '';
-    if (blob.size > 40e6) { $('recerr').textContent = '檔案太大了，請先剪成一小段再上傳。'; return; }
+    if (blob.size > 40e6) { $('recerr').textContent = L('檔案太大了，請先剪成一小段再上傳。', 'The file is too large. Please cut out a short part first.'); return; }
     try {
       const r = await toPCM(blob), sec = r.pcm.length / RATE;
-      if (r.quiet) { $('recerr').textContent = '錄音裡幾乎沒有聲音，請靠近麥克風再錄一次。'; return; }
-      if (sec < cfg.minRef) { $('recerr').textContent = '錄音太短了，請至少錄 ' + cfg.minRef + ' 秒。'; return; }
+      if (r.quiet) { $('recerr').textContent = L('錄音裡幾乎沒有聲音，請靠近麥克風再錄一次。', 'The recording is almost silent. Please move closer to the microphone and try again.'); return; }
+      if (sec < cfg.minRef) { $('recerr').textContent = L('錄音太短了，請至少錄 ' + cfg.minRef + ' 秒。', 'Too short. Please record at least ' + cfg.minRef + ' seconds.'); return; }
       state.clip = r.pcm; if (clipURL) URL.revokeObjectURL(clipURL);
       clipURL = URL.createObjectURL(wavBlob(new Uint8Array(r.pcm.buffer))); $('clipplayer').src = clipURL; $('clip').hidden = false;
-      $('rectime').textContent = '會用這 ' + sec.toFixed(1) + ' 秒來複製聲音' + (r.cut ? '（只取前 ' + cfg.maxRef + ' 秒）。' : '。');
+      state.cut = r.cut; clipNote();
       track('demo_audio_ready', {source: how, audio_seconds: Math.round(sec)});
-    } catch (e) { $('recerr').textContent = '讀不懂這個檔案，請換成 mp3、m4a 或 wav 再試。'; }
+    } catch (e) { $('recerr').textContent = L('讀不懂這個檔案，請換成 mp3、m4a 或 wav 再試。', 'This file cannot be read. Please try mp3, m4a or wav.'); }
     updateGo();
   }
   let rec = null, tick = null;
   async function startRec() {
     $('recerr').textContent = '';
-    if (!navigator.mediaDevices || !window.MediaRecorder) { $('recerr').textContent = '這個瀏覽器不能錄音，請改用上傳錄音檔。'; return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { $('recerr').textContent = L('這個瀏覽器不能錄音，請改用上傳錄音檔。', 'This browser cannot record. Please upload a recording instead.'); return; }
     let mic;
     try { mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: true, channelCount: 1}}); }
-    catch (e) { $('recerr').textContent = '沒有麥克風權限。請在瀏覽器設定允許麥克風，或改用上傳錄音檔。'; track('demo_mic_denied'); return; }
+    catch (e) { $('recerr').textContent = L('沒有麥克風權限。請在瀏覽器設定允許麥克風，或改用上傳錄音檔。', 'No access to the microphone. Please allow it in the browser, or upload a recording.'); track('demo_mic_denied'); return; }
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '', parts = [];
     const r = rec = new MediaRecorder(mic, mime ? {mimeType: mime} : undefined), begin = Date.now();
     r.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
     r.onstop = () => { mic.getTracks().forEach(t => t.stop()); useBlob(new Blob(parts, {type: r.mimeType || mime || 'audio/webm'}), 'record'); };
     r.start(250); $('clip').hidden = true; state.clip = null; updateGo();
-    $('recbtn').classList.add('on'); $('recbtn').textContent = '■ 說完了，停止錄音'; $('meter').hidden = false;
+    $('recbtn').classList.add('on'); $('recbtn').textContent = L('■ 說完了，停止', '■ Stop'); $('meter').hidden = false;
     tick = setInterval(() => {
-      const s = (Date.now() - begin) / 1000; $('rectime').textContent = '已錄 ' + s.toFixed(1) + ' 秒' + (s < 3 ? '，再多說一點' : '，隨時可以停');
+      const s = (Date.now() - begin) / 1000; $('rectime').textContent = L('已錄 ' + s.toFixed(1) + ' 秒' + (s < 3 ? '，再多說一點' : '，隨時可以停'), s.toFixed(1) + ' s' + (s < 3 ? ', a little more' : ', stop any time'));
       $('meter').firstChild.style.width = Math.min(100, s / cfg.maxRef * 100) + '%';
       if (s >= cfg.maxRef) stopRec();
     }, 100);
@@ -550,12 +683,12 @@ footer a{color:var(--prose)}
   function stopRec() {
     if (!rec) return;
     clearInterval(tick); if (rec.state !== 'inactive') rec.stop();
-    rec = null; $('recbtn').classList.remove('on'); $('recbtn').textContent = '● 重新錄音'; $('meter').hidden = true;
+    rec = null; $('recbtn').classList.remove('on'); $('recbtn').textContent = L('● 重新錄音', '● Record again'); $('meter').hidden = true;
   }
   $('recbtn').onclick = () => rec ? stopRec() : startRec();
   $('upbtn').onclick = () => $('file').click();
   $('file').onchange = e => { const f = e.target.files[0]; if (f) { stopRec(); useBlob(f, 'upload'); } e.target.value = ''; };
-  $('clipclear').onclick = () => { state.clip = null; $('clip').hidden = true; $('clipplayer').removeAttribute('src'); $('rectime').textContent = '3 到 10 秒最剛好。只要一個人的聲音，環境安靜，沒有配樂。'; updateGo(); };
+  $('clipclear').onclick = () => { state.clip = null; $('clip').hidden = true; $('clipplayer').removeAttribute('src'); $('recbtn').textContent = L('● 開始錄音', '● Record'); clipNote(); updateGo(); };
 
   // a voice as a NumPy file: the format of `scripts/synth.py --save-voice` and `--voice`
   function npy(data) {
@@ -567,14 +700,14 @@ footer a{color:var(--prose)}
   $('npyfile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     const b = f.size < 4096 ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array(0), head = String.fromCharCode.apply(null, b.subarray(0, 128));
-    if (!head.startsWith('\u0093NUMPY') || !/'<f4'/.test(head) || !/\((1, )?192,?\)/.test(head) || b.length < 768) { $('npymsg').textContent = '這不是聲音檔。請選試用頁下載的 .npy 檔。'; return; }
-    setSaved(b64(b.subarray(b.length - 768)), f.name, false); state.saved.person = true; $('npymsg').textContent = '已載入「' + f.name + '」。'; track('demo_voice_file');
+    if (!head.startsWith('\u0093NUMPY') || !/'<f4'/.test(head) || !/\((1, )?192,?\)/.test(head) || b.length < 768) { $('npymsg').textContent = L('這不是保存的聲音。請選這個網頁存下來的 .npy 檔。', 'This is not a voice file. Please choose a .npy file saved from this page.'); return; }
+    setSaved(b64(b.subarray(b.length - 768)), f.name, false); state.saved.person = true; $('npymsg').textContent = ''; track('demo_voice_file');
   };
 
   // ------------------------------------------------ the button, and what it sends
-  $('rate').addEventListener('input', () => { $('rateout').textContent = (+$('rate').value).toFixed(2); });
-  for (const k of ['tau', 'pi']) $(k).addEventListener('input', () => { touched[k] = true; showTempo(k); });
   $('dice').onclick = () => { $('seed').value = Math.floor(Math.random() * 100000); };
+  $('rate').addEventListener('input', () => setRate($('rate').value));
+  for (const k of ['tau', 'pi']) $(k).addEventListener('input', () => { touched[k] = true; showTempo(k); updateGo(); });
   function seed() { const n = Math.floor(+$('seed').value); return n >= 0 && n < 2147483648 ? n : 0; }
   function settings() {
     const s = {text: $('text').value.trim(), lang: state.lang, voice: state.voice, description: $('desc').value.trim(), seed: seed(), rate: +$('rate').value, fit: $('fit').value, stream: $('stream').checked};
@@ -588,17 +721,28 @@ footer a{color:var(--prose)}
     return s;
   }
   const busy = () => job && ['queued', 'running', 'sending'].includes(job.status);
-  function updateGo() {
-    const raw = $('text').value.trim(), n = spoken(raw); let label = '開始合成', ok = !busy();
-    const need = (bad, what) => { if (ok && bad) { label = what; ok = false; } };
-    need(!n, '先輸入文字'); need(n > cfg.maxChars, '文字太長了');
-    need(state.voice === 'custom' && !$('desc').value.trim(), '先寫一句聲音描述');
-    need(state.voice === 'clone' && !state.clip, '先錄一段聲音，或上傳錄音檔');
-    need(!$('consentbox').hidden && !$('consent').checked, '先勾選同意');
-    if (busy()) label = '合成中⋯';
-    $('go').textContent = label; $('go').disabled = !ok;
+  // the button is never a dead end: when something is missing it says what, and a press goes there
+  function missing() {
+    const n = spoken($('text').value.trim());
+    if (!n) return [L('先輸入文字', 'Type something first'), 'text'];
+    if (n > cfg.maxChars) return [L('文字太長了，請刪掉 ' + (n - cfg.maxChars) + ' 個字', 'Too long by ' + (n - cfg.maxChars) + ' characters'), 'text'];
+    if (state.voice === 'custom' && !$('desc').value.trim()) return [L('先寫一句聲音描述', 'Describe the voice first'), 'desc'];
+    if (state.voice === 'clone' && !state.clip) return rec ? [L('錄好了就按停止', 'Stop the recording first'), 'recbtn'] : [L('先錄一段聲音，或上傳錄音檔', 'Record or upload a voice first'), 'recbtn'];
+    if (!$('consentbox').hidden && !$('consent').checked) return [L('先勾選同意', 'Tick the consent box first'), 'consent'];
+    return null;
   }
-  $('go').onclick = () => submit(settings());
+  function updateGo() {
+    const need = missing(), go = $('go');
+    go.disabled = !!busy(); go.classList.toggle('need', !busy() && !!need); go.textContent = busy() ? L('合成中⋯', 'Working⋯') : need ? need[0] : L('▶ 唸出來', '▶ Read it aloud');
+    if (busy()) go.prepend(document.createElement('i'));
+    showChanges();
+  }
+  $('go').onclick = () => {
+    const need = missing(); if (busy()) return;
+    if (!need) return submit(settings());
+    const el = $(need[1]), box = need[1] === 'consent' ? $('consentbox') : el;
+    box.scrollIntoView({behavior: SMOOTH, block: 'center'}); el.focus({preventScroll: true}); box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+  };
 
   // ------------------------------------------------ playing audio while it is being made
   class Live {
@@ -628,67 +772,73 @@ footer a{color:var(--prose)}
   // ------------------------------------------------ one synthesis, from the button to the result
   async function submit(s) {
     lastRun = s; $('err').textContent = ''; $('player').pause(); if (live) live.stop(); live = null;
-    job = {status: 'sending'}; t0 = performance.now(); updateGo(); show('status'); $('stbig').textContent = '送出中⋯'; $('stsmall').textContent = ''; $('cancel').hidden = true; $('mute').hidden = true;
+    job = {status: 'sending'}; t0 = performance.now(); updateGo(); show('status'); $('stbig').textContent = $('stsmall').textContent = ''; $('cancel').hidden = true; $('mute').hidden = true;
     if (s.stream) { try { live = new Live(); } catch (e) {} }                  // must start inside the tap, or phones keep it silent
-    $('status').scrollIntoView({behavior: SMOOTH, block: 'center'});
     track('demo_submit', {voice: s.voice, lang: s.lang, chars: spoken(s.text), rate: s.rate, stream: !!s.stream});
     const run = {parts: []}; submit.run = run; const mine = f => (...a) => { if (submit.run === run) return f(...a); };
     await T.run(s, {
-      note: mine((big, small) => { $('stbig').textContent = big; if (small !== undefined) $('stsmall').textContent = small; }),
+      note: mine(text => { $('stbig').textContent = text; }),
       state: mine(m => { job = m; render(m, run); }), fail: mine(fail),
-      audio: mine(bytes => { run.parts.push(bytes); if (live && !live.off) { live.push(bytes); if (live.heard !== null) { $('mute').hidden = false; $('stbig').textContent = '正在播放，後面還在合成⋯'; } } }),
+      audio: mine(bytes => { run.parts.push(bytes); if (live && !live.off) { live.push(bytes); if (live.heard !== null) { $('mute').hidden = false; $('stbig').textContent = L('正在播放，後面還在合成⋯', 'Playing while the rest is being made⋯'); } } }),
     });
   }
   async function render(m, run) {
     updateGo();
     if (m.status === 'queued') {
-      $('stbig').textContent = m.position <= 1 ? '下一個就輪到你' : '前面還有 ' + (m.position - 1) + ' 段';
-      $('stsmall').textContent = m.eta ? '大約 ' + fmt(m.eta) + '。可以先切到別的 App，回來就有結果。' : ''; $('cancel').hidden = false;
+      $('stbig').textContent = m.position <= 1 ? L('下一個就輪到你', 'You are next') : L('前面還有 ' + (m.position - 1) + ' 段', (m.position - 1) + ' before you');
+      $('stsmall').textContent = m.eta ? L('大約 ', 'about ') + fmt(m.eta) : ''; $('cancel').hidden = false;
     } else if (m.status === 'running') {
-      if (!run.parts.length) $('stbig').textContent = '正在合成⋯';
-      $('stsmall').textContent = m.eta ? '大約 ' + fmt(m.eta) : ''; $('cancel').hidden = true;
+      if (!run.parts.length) $('stbig').textContent = '';
+      $('stsmall').textContent = m.eta ? L('大約 ', 'about ') + fmt(m.eta) : ''; $('cancel').hidden = true;
     } else if (m.status === 'done') {
       if (run.done) return; run.done = true;
       if (live) live.end();
       let blob;
       try { blob = m.audio ? await T.audio(m.audio) : wavBlob(join(run.parts)); }
-      catch (e) { return fail('取回聲音時失敗了，請再試一次。'); }
+      catch (e) { return fail(L('取回聲音時失敗了，請再試一次。', 'The audio could not be fetched. Please try again.')); }
       if (audioURL) URL.revokeObjectURL(audioURL);
       audioURL = URL.createObjectURL(blob); run.voice = m.voice_data;
       $('player').src = audioURL; $('download').href = audioURL; $('download').download = 'bluemagpie-tts-v2-' + lastRun.seed + '.wav';
-      $('twtext').hidden = !m.tw_text; $('twtext').textContent = m.tw_text ? '實際唸的臺語文字：' + m.tw_text : '';
-      $('late').hidden = !m.late; $('late').textContent = m.late ? '有一段話在指定的時間內唸不完，晚了 ' + m.late.toFixed(1) + ' 秒。把時間放寬，或把句子縮短，就會準時。' : '';
-      $('resinfo').textContent = '聲音長度 ' + (m.duration || 0).toFixed(1) + ' 秒，合成花了 ' + (m.seconds || 0).toFixed(1) + ' 秒。'
-        + (live && live.heard !== null ? '按下按鈕後 ' + live.heard.toFixed(1) + ' 秒開始有聲音' + (live.holes ? '，中間因為來不及斷了 ' + live.holes + ' 次。' : '。') : '');
-      $('keep').hidden = $('savevoice').hidden = !m.voice_data; $('voicenotice').hidden = !fromPerson(lastRun);
-      $('again').textContent = lastRun.voice === 'random' ? '換一個聲音再唸一次' : '換個種子再唸一次';
+      $('twtext').hidden = !m.tw_text; $('twtext').textContent = m.tw_text ? L('實際唸的臺語文字：', 'What it read in Taiwanese: ') + m.tw_text : '';
+      $('late').hidden = !m.late; $('late').textContent = m.late ? L('有一段話在指定的時間內唸不完，晚了 ' + m.late.toFixed(1) + ' 秒。把時間放寬，或把句子縮短，就會準時。', 'One line did not fit its time and ran ' + m.late.toFixed(1) + ' s late. Give it more time or fewer words.') : '';
+      const len = (m.duration || 0).toFixed(1), took = (m.seconds || 0).toFixed(1), heard = live && live.heard !== null ? live.heard.toFixed(1) : '';
+      $('resinfo').textContent = L('聲音長度 ' + len + ' 秒，合成花了 ' + took + ' 秒。' + (heard ? '按下按鈕後 ' + heard + ' 秒開始有聲音' + (live.holes ? '，中間因為來不及斷了 ' + live.holes + ' 次。' : '。') : ''),
+        len + ' s of audio, made in ' + took + ' s.' + (heard ? ' Sound started after ' + heard + ' s' + (live.holes ? ', with ' + live.holes + ' gaps.' : '.') : ''));
+      $('keep').textContent = L('下一句也用這個人的聲音', 'Same voice for the next sentence');
+      $('why').hidden = !note; $('why').textContent = note ? L(...note) : '';
+      const m1 = note && note[2]; $('use').hidden = !m1; $('use').dataset.mark = m1 || ''; $('use').textContent = useName();
+      $('keep').hidden = !m.voice_data || lastRun.voice === 'saved'; $('savebox').hidden = !m.voice_data; $('voicenotice').hidden = !fromPerson(lastRun);
+      $('again').textContent = lastRun.voice === 'random' ? L('換一個聲音', 'Another voice') : L('不滿意？再唸一次', 'Not happy? Try again');
       show('result'); track('demo_result', {latency_seconds: m.seconds, audio_seconds: m.duration, first_audio: m.first_audio});
       if (navigator.vibrate) navigator.vibrate(15);
-      $('result').scrollIntoView({behavior: SMOOTH, block: 'center'});
+      $('result').scrollIntoView({behavior: SMOOTH, block: 'nearest'});
       if (!live || live.heard === null) $('player').play().catch(() => {});
-    } else if (m.status === 'error') fail(m.message || '合成時發生錯誤，請再試一次。', m.detail);
+    } else if (m.status === 'error') fail(m.message || L('合成時發生錯誤，請再試一次。', 'Something went wrong. Please try again.'), m.detail);
     else if (m.status === 'cancelled') show('');
   }
   const join = parts => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { all.set(p, i); i += p.length; } return all; };
   const fromPerson = s => s.voice === 'clone' || (s.voice === 'saved' && state.saved && state.saved.person);
   function fail(msg, detail) {
     job = {status: 'error'}; show(''); if (live) live.stop();
-    $('err').textContent = msg;
-    if (detail) { const s = document.createElement('small'); s.textContent = '細節：' + detail; $('err').appendChild(s); }
+    $('err').textContent = L(msg, inEnglish(msg));
+    if (detail) { const s = document.createElement('small'); s.textContent = L('細節：', 'Details: ') + detail; $('err').appendChild(s); }
     track('demo_error', {message: msg.slice(0, 40)}); updateGo(); $('err').scrollIntoView({block: 'center'});
   }
-  function show(which) { $('status').classList.toggle('show', which === 'status'); if (which) $('result').classList.toggle('show', which === 'result'); }
+  const inEnglish = msg => !/\p{Script=Han}/u.test(msg) ? msg : (Object.entries({'讀不懂': 'Some characters or marks cannot be read. Please check the [ ] and { }.', '太長': 'This text is too long. Please split it.', '驗證': 'The check did not pass. Please reload the page and try again.',
+    '連不上': 'The server cannot be reached. Please check your connection.', '沒有登入': 'Without a Hugging Face login you get only a few runs a day. Log in, or use tts.openformosa.com.', '免費 GPU': 'The free GPU time for today is used up. Log in to Hugging Face for more, or use tts.openformosa.com.',
+    '同意': 'Please confirm that the speaker agreed.', '次數': 'That was a lot of requests. Please try again later.', '小時': 'That was a lot of requests. Please try again later.'}).find(([k]) => msg.includes(k)) || [, 'It did not work. The server said: ' + msg])[1];
+  function show(which) { $('status').hidden = which !== 'status'; $('result').classList.toggle('old', which === 'status'); if (which === 'result') $('result').classList.add('show'); }
   $('cancel').onclick = () => { T.cancel(); submit.run = null; job = {status: 'cancelled'}; show(''); updateGo(); track('demo_cancel'); };
   $('download').addEventListener('click', e => { if (!audioURL) { e.preventDefault(); return; } track('demo_download'); });
   $('again').onclick = () => {
     if (!lastRun || busy()) return;
     const next = Object.assign({}, lastRun, {seed: (lastRun.seed + 1) % 2147483648}); $('seed').value = next.seed; track('demo_again', {voice: next.voice}); submit(next);
   };
-  const NAMES = {bright: '明亮播報', lively: '活潑輕快', calm: '嚴肅低沉', random: '隨機聲音', custom: '描述出來的聲音', clone: '複製的聲音'};
+  const NAMES = {bright: ['明亮播報', 'newsreader'], lively: ['活潑輕快', 'lively'], calm: ['嚴肅低沉', 'serious'], random: ['隨機', 'random'], custom: ['描述出來的', 'described'], clone: ['複製的', 'cloned']};
   $('keep').onclick = () => {
-    const person = fromPerson(lastRun), name = lastRun.voice === 'saved' ? state.saved.name : NAMES[lastRun.voice] + (lastRun.voice === 'random' ? '（種子 ' + lastRun.seed + '）' : '');
+    const person = fromPerson(lastRun), name = lastRun.voice === 'saved' ? state.saved.name : L(...NAMES[lastRun.voice]) + (lastRun.voice === 'random' ? ' ' + lastRun.seed : '');
     setSaved(submit.run.voice, name, true); state.saved.person = person; track('demo_keep_voice', {voice: lastRun.voice});
-    $('voice').scrollIntoView({behavior: SMOOTH, block: 'center'});
+    $('keep').textContent = L('✓ 下一句就用這個人的聲音', '✓ The next sentences use this voice');
   };
   $('savevoice').onclick = () => {
     const a = document.createElement('a'), u = URL.createObjectURL(npy(unb64(submit.run.voice))); a.href = u; a.download = 'bluemagpie-voice.npy'; document.body.appendChild(a); a.click(); a.remove();
@@ -703,7 +853,7 @@ footer a{color:var(--prose)}
     const tsWaiters = [];
     function humanCheck(ms, on) {
       if (!cfg.turnstileSiteKey || tsToken) return Promise.resolve(tsToken);
-      on.note('確認你不是機器人⋯');
+      on.note(L('確認你不是機器人⋯', 'Checking that you are human⋯'));
       if (!$('tshint').hidden) $('tsbox').scrollIntoView({behavior: SMOOTH, block: 'center'});
       return new Promise(ok => { tsWaiters.push(ok); setTimeout(() => ok(''), ms); });
     }
@@ -743,7 +893,7 @@ footer a{color:var(--prose)}
         try {
           for (let attempt = 0; attempt < 2; attempt++) {
             const token = await humanCheck(attempt ? 60000 : cleared && !cfg.turnstileToken ? 0 : 20000, on);
-            on.note('送出中⋯');
+            on.note('');
             r = await fetch(API + '/api/jobs', {method: 'POST', body: JSON.stringify(Object.assign({turnstile: token}, s)), headers: {'Content-Type': 'application/json'}});
             cleared = !challenged(); if (cleared) break;
             resetCheck();
