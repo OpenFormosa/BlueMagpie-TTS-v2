@@ -1,12 +1,13 @@
 # Evaluation sentences
 
-Two sets of sentences written for the release test, neither of them used in training, and a set for the tones of single words.
+Two sets of sentences written for the release test, neither of them used in training, and two sets for tones.
 
 | File | Sentences | Content |
 |---|---:|---|
 | `zh_tw_300.txt` | 300 | Taiwan Mandarin, one sentence per line |
 | `cs_100.txt` | 100 | Mandarin with English words (163 English words in total) |
 | `tone_words.tsv` | 307 | words of `renderer-v5/word_tones.tsv` in a sentence, with the tone to listen for. `own_*`: written for this test, `cv_*`: Common Voice sentences (CC0), `zh_*` and `cs_*`: lines of the two sets above |
+| `tone_rules.tsv` | 240 | Common Voice sentences (CC0) in which a tone rule of the front end applies, with the character, the tone to listen for and the tone the front end gave before |
 
 ## Method
 
@@ -26,29 +27,33 @@ Two sets of sentences written for the release test, neither of them used in trai
 
 | Test | Result | 95 % CI |
 |---|---:|---|
-| Taiwan Mandarin, character error rate | 1.03 % | 0.73 to 1.35 % |
-| Same sentences, `rate=0.75` (measured speed 0.76×) | 1.06 % | 0.72 to 1.41 % |
-| Same sentences, `rate=1.6` (measured speed 1.52×) | 1.76 % | 1.31 to 2.26 % |
-| Code-switching, error rate | 3.46 % | 2.04 to 4.91 % |
-| Code-switching, English-word accuracy | 89.0 % | 83.9 to 93.7 % |
+| Taiwan Mandarin, character error rate | 1.08 % | 0.76 to 1.44 % |
+| Same sentences, `rate=0.75` (measured speed 0.76×) | 1.11 % | 0.78 to 1.49 % |
+| Same sentences, `rate=1.6` (measured speed 1.53×) | 1.66 % | 1.23 to 2.12 % |
+| Code-switching, error rate | 2.46 % | 1.42 to 3.68 % |
+| Code-switching, English-word accuracy | 90.2 % | 85.2 to 94.5 % |
 | Voice cloning, speaker similarity (100 outputs) | 0.610 | 0.581 to 0.639 |
 
-Measured on 2026-12-24 with the weights of that date, on a Mac with `Engine(device='mps', mlx=True)`. The engine repairs
+Measured on 2026-12-25 with the weights of 2026-12-24, on a Mac with `Engine(device='mps', mlx=True)`. The voice cloning row was
+measured one day earlier, before the front end wrote the tones below. The engine repairs
 pitch breaks by default ([docs/inference.md](../docs/inference.md)), and these numbers include that. The starting noise
 depends on the device, so other machines give slightly different numbers. Measured speed is the total length at rate 1
 divided by the total length at that rate. Results published before this date came from the earlier weights on another
 machine. In that release `rate` was also applied twice with the default voice, so its "1.6×" was about 2× and the two
 speed rows cannot be compared.
 
-The new weights and the repair of pitch breaks against the earlier release, on the same machine with the same sentences
-and seeds ([UTMOS](https://github.com/sarulab-speech/UTMOS22), an automatic naturalness score from 1 to 5):
+The new weights, the repair of pitch breaks and the tones of the front end against the earlier release, on the same machine with
+the same sentences and seeds ([UTMOS](https://github.com/sarulab-speech/UTMOS22), an automatic naturalness score from 1 to 5):
 
-| Test | Earlier | 2026-12-24 | Difference, 95 % CI |
-|---|---:|---:|---|
-| UTMOS, Taiwan Mandarin (300) | 3.43 | 3.69 | +0.22 to +0.30 |
-| UTMOS, code-switching (100) | 3.34 | 3.74 | +0.33 to +0.47 |
-| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | −0.30 to +0.28 points |
-| Code-switching, error rate | 4.01 % | 3.46 % | −1.87 to +0.83 points |
+| Test | Earlier | 2026-12-24 | 2026-12-25 | Last against earlier, 95 % CI |
+|---|---:|---:|---:|---|
+| UTMOS, Taiwan Mandarin (300) | 3.43 | 3.69 | 3.72 | +0.25 to +0.32 |
+| UTMOS, code-switching (100) | 3.34 | 3.74 | 3.76 | +0.34 to +0.49 |
+| Taiwan Mandarin, character error rate | 1.03 % | 1.03 % | 1.08 % | −0.20 to +0.30 points |
+| Code-switching, error rate | 4.01 % | 3.46 % | 2.46 % | −2.97 to −0.27 points |
+
+Between 2026-12-24 and 2026-12-25 only the front end changed, and none of these four results moved significantly. Speech became
+3 to 4 % longer: the timing model gives the corrected syllables more time (see below).
 
 The first version of the repair (only steps between two 5 ms frames, up to 3 new renderings) changed UTMOS by +0.02 to
 +0.05 on Taiwan Mandarin and by +0.03 to +0.08 on code-switching, against no repair with the same weights. The present
@@ -60,8 +65,8 @@ Every error rate also counts the recognizer's own mistakes. The most common erro
 
 ## Tones of single words (`tone_words.tsv`)
 
-The front end reads about 2,600 words with the tones of `renderer-v5/word_tones.tsv`. This set checks that the voice then says
-these tones. Each line has the word, the position of the character in the sentence, its tone in Taiwan and the tone the front
+The front end reads words with the tones of `renderer-v5/word_tones.tsv` (about 2,600 words when this was measured). This set
+checks that the voice then says these tones. Each line has the word, the position of the character in the sentence, its tone in Taiwan and the tone the front
 end gave before. The same sentences and seeds, before and after, with the setup of the results above:
 
 | | Before | With the list | Difference, 95 % CI |
@@ -74,7 +79,35 @@ A small classifier hears the tone from Praat's pitch curve of the syllable and i
 of the same clips, tested on sentences it had not seen, and is right for 81 % of syllables out of four tones. So a single
 word can be judged wrongly, and only the averages count. Nobody has listened to this set yet.
 
-The list changes the reading in 36 of the 400 sentences of the two sets above. Their results were measured before it.
+## Tone rules (`tone_rules.tsv`)
+
+Two rules in `Frontend.spoken_tones` correct the tones of all other text:
+
+1. A character never gets a tone that it does not have in Taiwan (`renderer-v5/char_tones.tsv`), for example 會 with a third tone.
+2. 不, 一 and a third tone before another third tone are written with the tone that is spoken (tone sandhi).
+
+In 4,000 other Common Voice sentences, 2.8 % of the characters had a tone that two word tables from Taiwan do not list for them. With
+the first rule it is 0.6 %. The same tables are the source of the rule, so this only shows how often it applies. The second
+rule had no counterpart before: the training labels hold the dictionary tones. In the two release sets the rules change the tone of
+12 % of the syllables, in 294 of the 400 sentences.
+
+What is heard, with the setup and the classifier of the section above (82 % right on sentences it had not seen):
+
+| Heard with the intended tone | Syllables | Before | With the rules | Difference, 95 % CI |
+|---|---:|---:|---:|---:|
+| All changed syllables | 355 | 49 % | 69 % | +14 to +26 points |
+| Words of one character (會, 要, 有 ...) | 66 | 70 % | 82 % | 0 to +24 points |
+| Characters in longer words | 50 | 52 % | 76 % | +10 to +39 points |
+| 一 before a first, second or third tone | 39 | 33 % | 79 % | +27 to +65 points |
+| 一 before a fourth tone | 31 | 42 % | 42 % | −23 to +23 points |
+| 不 before a fourth tone | 29 | 34 % | 55 % | 0 to +45 points |
+| Third tone before a third tone, same word | 93 | 49 % | 62 % | +1 to +24 points |
+| Third tone before a third tone, next word | 47 | 43 % | 74 % | +13 to +51 points |
+| Syllables whose tone the rules do not change | 1,272 | 81 % | 84 % | 0 to +5 points |
+
+On these 240 sentences UTMOS went from 3.619 to 3.623 (−0.033 to +0.038) and the BlackBear-ASR error rate from 2.9 % to 3.1 %
+(−0.4 to +0.8 points). The changed syllables became about 29 ms longer: with the earlier labels 一 and 不 were often too short
+for a clear tone. Nobody has listened to this set yet.
 
 ## Cross-pause pitch reset (`pitch_reset.py`)
 
