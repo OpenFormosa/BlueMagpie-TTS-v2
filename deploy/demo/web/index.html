@@ -142,7 +142,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       <button type="button" class="pick" data-v="calm" aria-pressed="false" data-en="Serious and low">嚴肅低沉</button>
       <button type="button" class="pick" data-v="clone" aria-pressed="false" data-en="Clone my voice">複製我的聲音</button>
       <button type="button" class="pick" data-v="custom" aria-pressed="false" data-en="Describe a voice">形容想要的聲音</button>
-      <button type="button" class="pick" data-v="random" aria-pressed="false" data-en="Random voice">隨機挑一個</button>
+      <button type="button" class="pick" data-v="random" aria-pressed="false" data-en="Random voice">隨便挑一個</button>
     </div>
 
     <div class="box" id="clonebox" hidden>
@@ -386,7 +386,7 @@ summary{cursor:pointer;color:var(--prose);min-height:44px;display:flex;align-ite
       const h = document.createElement('h3'), d = document.createElement('div'); h.textContent = L(zh, en); d.className = 'chips'; d.append(...list.map(x => button(x, L(x[0], x[1])))); return [h, d];
     }));
     const open = !$('all').hidden, n = EXAMPLES.reduce((s, g) => s + g[2].length, 0);
-    $('allbtn').textContent = open ? L('收起來', 'Show fewer') : L('看全部 ' + n + ' 個例子', 'All ' + n + ' examples'); $('allbtn').setAttribute('aria-expanded', open);
+    $('allbtn').textContent = open ? L('收起來', 'Show fewer') : L('還有什麼功能？看全部 ' + n + ' 個例子', 'What else can it do? All ' + n + ' examples'); $('allbtn').setAttribute('aria-expanded', open);
   }
   $('toex').onclick = () => { $('exh').scrollIntoView({behavior: SMOOTH, block: 'start'}); $('quick').firstChild.focus({preventScroll: true}); };
   $('allbtn').onclick = () => { $('all').hidden = !$('all').hidden; showExamples(); };
